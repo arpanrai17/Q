@@ -4,6 +4,7 @@ import { supabase } from '../supabaseClient';
 import { compressImage } from '../lib/imageUtils';
 import { FiArrowLeft, FiUpload, FiSave, FiX } from 'react-icons/fi';
 import TopNav from '../components/TopNav';
+import ErrorDialog from '../components/ErrorDialog';
 
 const CATEGORIES = [
     // Indian
@@ -33,6 +34,7 @@ export default function DishForm() {
     const [loading, setLoading] = useState(false);
     const [fetchLoading, setFetchLoading] = useState(isEdit);
     const [error, setError] = useState('');
+    const [errorDialog, setErrorDialog] = useState({ isOpen: false, title: '', message: '' });
 
     useEffect(() => {
         if (isEdit) fetchDish();
@@ -70,7 +72,7 @@ export default function DishForm() {
         const file = e.target.files?.[0];
         if (!file) return;
         if (file.size > 5 * 1024 * 1024) {
-            alert('Image size must be less than 5MB');
+            setErrorDialog({ isOpen: true, title: 'File Too Large', message: 'Image size must be less than 5MB.' });
             return;
         }
         setImageFile(file);
@@ -168,7 +170,7 @@ export default function DishForm() {
             <main className="max-w-[1200px] mx-auto w-full p-6 lg:p-10">
                 {/* Breadcrumbs */}
                 <div className="flex items-center gap-2 mb-6 text-sm">
-                    <button onClick={() => navigate('/dashboard')} className="text-primary font-medium hover:underline flex items-center gap-1">
+                    <button onClick={() => navigate('/menu-manager')} className="text-primary font-medium hover:underline flex items-center gap-1">
                         <FiArrowLeft className="w-4 h-4" /> Dashboard
                     </button>
                     <span className="text-slate-400">›</span>
@@ -183,7 +185,7 @@ export default function DishForm() {
                         <p className="text-slate-500 mt-1">Configure your menu item details, pricing, and dietary tags.</p>
                     </div>
                     <div className="hidden sm:flex items-center gap-3">
-                        <button onClick={() => navigate('/dashboard')} className="btn-secondary text-sm !py-2.5">Discard</button>
+                        <button onClick={() => navigate('/menu-manager')} className="btn-secondary text-sm !py-2.5">Discard</button>
                         <button onClick={handleSubmit} disabled={loading} className="btn-primary text-sm !py-2.5 flex items-center gap-2">
                             {loading ? (
                                 <div className="w-4 h-4 border-2 border-slate-900/30 border-t-slate-900 rounded-full animate-spin" />
@@ -346,7 +348,7 @@ export default function DishForm() {
 
                             {/* Mobile submit */}
                             <div className="flex sm:hidden items-center gap-3">
-                                <button type="button" onClick={() => navigate('/dashboard')} className="flex-1 btn-secondary">Discard Changes</button>
+                                <button type="button" onClick={() => navigate('/menu-manager')} className="flex-1 btn-secondary">Discard Changes</button>
                                 <button type="submit" disabled={loading} className="flex-1 btn-primary flex items-center justify-center gap-2">
                                     {loading ? (
                                         <div className="w-4 h-4 border-2 border-slate-900/30 border-t-slate-900 rounded-full animate-spin" />
@@ -359,6 +361,13 @@ export default function DishForm() {
                     </div>
                 </form>
             </main>
+
+            <ErrorDialog
+                isOpen={errorDialog.isOpen}
+                title={errorDialog.title}
+                message={errorDialog.message}
+                onClose={() => setErrorDialog({ ...errorDialog, isOpen: false })}
+            />
 
             {/* Background decoration */}
             <div className="fixed top-0 right-0 -z-10 w-[500px] h-[500px] bg-primary/5 blur-[120px] rounded-full pointer-events-none" />

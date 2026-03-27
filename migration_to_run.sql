@@ -38,12 +38,16 @@ DO $$ BEGIN
     END IF;
 END $$;
 
--- 2. Add applied_offer_id to orders table
+-- 2. Add applied_offer_id to orders table and other missing columns
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS applied_offer_id UUID REFERENCES public.offers(id) ON DELETE SET NULL;
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS special_instructions TEXT;
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS cancellation_reason VARCHAR(255);
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS payment_method TEXT DEFAULT 'cash';
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS tax_amount DECIMAL(10, 2) DEFAULT 0;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS table_number VARCHAR(50);
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS discount_amount DECIMAL(10, 2) DEFAULT 0;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS payment_id TEXT;
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS plan VARCHAR(50) DEFAULT 'starter';
 
 -- 3. Add 'tables' table (for per-table QR codes with proper UUIDs)
 CREATE TABLE IF NOT EXISTS public.tables (
@@ -76,7 +80,9 @@ ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS description TEXT;
 ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS phone VARCHAR(20);
 ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
 
--- 5. Add dietary columns to menu_items (from Qr final)
+-- 5. Add missing columns and dietary tags to menu_items (from Qr final)
+ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS category VARCHAR(100) DEFAULT 'Uncategorized';
+ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS type VARCHAR(50) DEFAULT 'veg';
 ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS is_veg BOOLEAN DEFAULT true;
 ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS is_vegan BOOLEAN DEFAULT false;
 ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS is_gluten_free BOOLEAN DEFAULT false;
@@ -187,3 +193,10 @@ DO $$ BEGIN
             WITH CHECK (bucket_id = 'menu-images' AND auth.role() = 'authenticated');
     END IF;
 END $$;
+
+-- 10. Fix order_items missing 'name' column (Required for placing orders)
+ALTER TABLE public.order_items ADD COLUMN IF NOT EXISTS name VARCHAR(255);
+
+-- 11. Fix restaurants missing 'address' column (Required for registration)
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS address TEXT;
+

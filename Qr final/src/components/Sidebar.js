@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { HiOutlineChartBar, HiOutlineCollection, HiOutlineCog } from 'react-icons/hi';
-import { FiShoppingBag, FiMaximize, FiStar } from 'react-icons/fi';
+import { FiShoppingBag, FiMaximize, FiStar, FiCreditCard } from 'react-icons/fi';
 import { MdOutlineRedeem } from 'react-icons/md';
 
 function Sidebar({ active, isMobileOpen: propIsMobileOpen, setIsMobileOpen: propSetIsMobileOpen }) {
@@ -78,6 +78,7 @@ function Sidebar({ active, isMobileOpen: propIsMobileOpen, setIsMobileOpen: prop
         { name: 'Featured Items', icon: FiStar, path: '/sponsored' },
         { name: 'Orders', icon: FiShoppingBag, path: '/orders', badge: pendingCount },
         { name: 'QR Codes', icon: FiMaximize, path: '/qr-codes' },
+        { name: 'My Plan', icon: FiCreditCard, path: '/subscription' },
         { name: 'Settings', icon: HiOutlineCog, path: '/settings' },
     ];
 

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../supabaseClient';
 import { useParams } from 'react-router-dom';
+import ErrorDialog from './ErrorDialog';
 
 export default function OrderModal({ isOpen, onClose, cart, total, tableNumber, onConfirm }) {
     const { restaurantId } = useParams();
@@ -17,6 +18,10 @@ export default function OrderModal({ isOpen, onClose, cart, total, tableNumber, 
     const [isValidating, setIsValidating] = useState(false);
     const [appliedPromo, setAppliedPromo] = useState(null);
     const [promoError, setPromoError] = useState('');
+
+    // Global Error
+    const [errorDialog, setErrorDialog] = useState({ isOpen: false, title: '', message: '' });
+    const showError = (title, message) => setErrorDialog({ isOpen: true, title, message });
 
     // Sync table from prop when modal opens
     React.useEffect(() => {
@@ -45,32 +50,37 @@ export default function OrderModal({ isOpen, onClose, cart, total, tableNumber, 
                 .single();
 
             if (error || !data) {
-                setPromoError('Invalid or expired coupon code');
+                showError('Invalid Code', 'This coupon code is invalid or has expired.');
                 setAppliedPromo(null);
+                setPromoCode('');
                 return;
             }
 
             if (data.end_date && new Date(data.end_date) < new Date()) {
-                setPromoError('This coupon has expired');
+                showError('Expired Code', 'This coupon code has expired.');
                 setAppliedPromo(null);
+                setPromoCode('');
                 return;
             }
 
             if (data.start_date && new Date(data.start_date) > new Date()) {
-                setPromoError('This coupon is not yet active');
+                showError('Inactive Code', 'This coupon code is not yet active.');
                 setAppliedPromo(null);
+                setPromoCode('');
                 return;
             }
 
             if (data.min_order_value && total < data.min_order_value) {
-                setPromoError(`Minimum order value of ₹${data.min_order_value} required`);
+                showError('Minimum Order Required', `This coupon requires a minimum order value of ₹${data.min_order_value}.`);
                 setAppliedPromo(null);
+                setPromoCode('');
                 return;
             }
 
             if (data.max_redemptions_total && (data.total_redemptions || 0) >= data.max_redemptions_total) {
-                setPromoError('This coupon has reached its usage limit');
+                showError('Limit Reached', 'This coupon has reached its maximum usage limit.');
                 setAppliedPromo(null);
+                setPromoCode('');
                 return;
             }
 
@@ -92,7 +102,7 @@ export default function OrderModal({ isOpen, onClose, cart, total, tableNumber, 
                 free_item_id: data.free_item_id,
             });
         } catch {
-            setPromoError('Error validating coupon');
+            showError('Server Error', 'There was a problem validating your coupon. Please try again.');
         } finally {
             setIsValidating(false);
         }
@@ -113,7 +123,7 @@ export default function OrderModal({ isOpen, onClose, cart, total, tableNumber, 
             name,
             phone,
             table,
-            applied_promo: appliedPromo?.code || '',
+            applied_promo: appliedPromo?.offer_id || null,
             discount_amount: discountAmount,
             payment_method: method
         });
@@ -351,6 +361,13 @@ export default function OrderModal({ isOpen, onClose, cart, total, tableNumber, 
                     </motion.div>
                 </div>
             )}
+            
+            <ErrorDialog 
+                isOpen={errorDialog.isOpen} 
+                title={errorDialog.title} 
+                message={errorDialog.message} 
+                onClose={() => setErrorDialog({ ...errorDialog, isOpen: false })} 
+            />
         </AnimatePresence>
     );
 }

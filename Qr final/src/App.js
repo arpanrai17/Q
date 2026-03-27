@@ -11,6 +11,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import QRCodesPage from './pages/QRCodesPage';
 import OffersPage from './pages/OffersPage';
 import SponsoredPage from './pages/SponsoredPage';
+import SubscriptionPage from './pages/SubscriptionPage';
 import NotFoundPage from './pages/NotFoundPage';
 
 function App() {
@@ -32,6 +33,7 @@ function App() {
         <Route path="/offers" element={<ProtectedRoute><OffersPage /></ProtectedRoute>} />
         <Route path="/sponsored" element={<ProtectedRoute><SponsoredPage /></ProtectedRoute>} />
         <Route path="/qr-codes" element={<ProtectedRoute><QRCodesPage /></ProtectedRoute>} />
+        <Route path="/subscription" element={<ProtectedRoute><SubscriptionPage /></ProtectedRoute>} />
 
         {/* Default redirect */}
         <Route path="*" element={<NotFoundPage />} />

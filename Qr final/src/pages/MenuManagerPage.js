@@ -5,6 +5,8 @@ import { supabase } from '../supabaseClient';
 import Shimmer from '../components/Shimmer';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { FiPlus, FiEdit2, FiTrash2 } from 'react-icons/fi';
+import { useSubscription } from '../hooks/useSubscription';
+import ErrorDialog from '../components/ErrorDialog';
 
 export default function MenuManagerPage() {
     const navigate = useNavigate();
@@ -12,6 +14,10 @@ export default function MenuManagerPage() {
     const [loading, setLoading] = useState(true);
     const [deleting, setDeleting] = useState(null);
     const [showConfirm, setShowConfirm] = useState(null);
+    const [restaurantId, setRestaurantId] = useState(null);
+    const [errorDialog, setErrorDialog] = useState({ isOpen: false, title: '', message: '' });
+
+    const { canAddItem, limits } = useSubscription(restaurantId);
 
     useEffect(() => {
         async function loadItems() {
@@ -20,6 +26,7 @@ export default function MenuManagerPage() {
                 if (!user) return navigate('/login');
                 const { data: rest } = await supabase.from('restaurants').select('id').eq('owner_id', user.id).single();
                 if (!rest) return;
+                setRestaurantId(rest.id);
                 const { data: items } = await supabase
                     .from('menu_items').select('*').eq('restaurant_id', rest.id).order('category');
                 setMenuItems(items || []);
@@ -82,16 +89,43 @@ export default function MenuManagerPage() {
         </div>
     );
 
+    const handleAddDish = () => {
+        if (!canAddItem(menuItems.length)) {
+            setErrorDialog({
+                isOpen: true,
+                title: 'Limit Reached',
+                message: `Your current plan only allows up to ${limits.maxItems} menu items. Please upgrade your plan to add more dishes.`
+            });
+            return;
+        }
+        navigate('/add-dish');
+    };
+
     return (
         <MainLayout activeLink="Menu Management" title="Menu Manager" topNavChildren={
-            <button onClick={() => navigate('/add-dish')}
-                className="btn-primary flex items-center gap-2 text-sm !py-2.5 !px-5">
+            <button onClick={handleAddDish}
+                className="btn-primary flex items-center gap-2 text-sm !py-2.5 !px-5 shadow-sm transition-transform active:scale-95">
                 <FiPlus className="w-4 h-4" /> Add New Dish
             </button>
         }>
             <main className="flex-1 p-6 lg:p-10">
                 <h1 className="text-3xl font-black tracking-tight mb-2">Menu Manager</h1>
                 <p className="text-slate-500 mb-8">Organize and manage all your menu items and categories.</p>
+
+                {/* Subscription Limit Banner */}
+                {limits.maxItems !== Infinity && (
+                    <div className="mb-8 p-4 bg-primary/10 border border-primary/20 rounded-2xl flex items-center justify-between">
+                        <div>
+                            <h3 className="font-bold text-charcoal text-sm">Menu Item Usage</h3>
+                            <p className="text-xs text-slate-500 mt-1">You have used {menuItems.length} out of {limits.maxItems} available items.</p>
+                        </div>
+                        {menuItems.length >= limits.maxItems && (
+                            <button onClick={() => navigate('/subscription')} className="bg-white text-charcoal border border-slate-200 px-4 py-2 rounded-lg text-xs font-black shadow-sm hover:border-primary transition-colors uppercase tracking-wider">
+                                Upgrade Plan
+                            </button>
+                        )}
+                    </div>
+                )}
 
                 {loading ? <ShimmerList /> : menuItems.length === 0 ? (
                     <div className="card text-center py-16">

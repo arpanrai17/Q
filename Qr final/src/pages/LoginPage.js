@@ -30,7 +30,7 @@ export default function LoginPage() {
     const handleLogoChange = (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        if (file.size > 2 * 1024 * 1024) { alert('Logo must be under 2MB'); return; }
+        if (file.size > 2 * 1024 * 1024) { setError('Logo must be under 2MB'); return; }
         setLogoFile(file);
         setLogoPreview(URL.createObjectURL(file));
     };
@@ -49,15 +49,37 @@ export default function LoginPage() {
 
                 // 2. Sign up user
                 const { data: authData, error: signUpErr } = await supabase.auth.signUp({ email, password });
-                if (signUpErr) throw signUpErr;
+                
+                let userId = authData?.user?.id;
 
-                if (authData.user) {
+                // Handle case where auth user already exists but restaurant doesn't (orphaned signup)
+                if (signUpErr) {
+                    if (signUpErr.message?.toLowerCase().includes('already registered') || signUpErr.message?.toLowerCase().includes('already been registered')) {
+                        // Try to sign in with same credentials
+                        const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({ email, password });
+                        if (signInErr) throw new Error('This email is already registered. Please sign in instead, or check your password.');
+                        userId = signInData?.user?.id;
+                        
+                        // Check if restaurant already exists
+                        const { data: existingRest } = await supabase.from('restaurants').select('id').eq('owner_id', userId).single();
+                        if (existingRest) {
+                            // Restaurant exists, just redirect
+                            navigate('/subscription', { replace: true });
+                            return;
+                        }
+                        // Otherwise fall through to create restaurant below
+                    } else {
+                        throw signUpErr;
+                    }
+                }
+
+                if (userId) {
                     // 3. Upload logo if provided (optional)
                     let logoUrl = null;
                     if (logoFile) {
                         try {
                             const compressed = await compressImage(logoFile, { maxWidthOrHeight: 800 });
-                            const fileName = `logos/${authData.user.id}-${Date.now()}.jpg`;
+                            const fileName = `logos/${userId}-${Date.now()}.jpg`;
                             const { error: upErr } = await supabase.storage
                                 .from('menu-images').upload(fileName, compressed, { upsert: true });
                             if (!upErr) {
@@ -69,7 +91,7 @@ export default function LoginPage() {
 
                     // 4. Create restaurant profile
                     const { error: profileErr } = await supabase.from('restaurants').insert({
-                        owner_id: authData.user.id,
+                        owner_id: userId,
                         name: restaurantName.trim(),
                         phone: phone.trim(),
                         city: city.trim(),
@@ -80,11 +102,20 @@ export default function LoginPage() {
                     });
                     if (profileErr) throw profileErr;
 
-                    navigate('/dashboard', { replace: true });
+                    navigate('/subscription', { replace: true });
                 }
             } else {
                 const { error } = await supabase.auth.signInWithPassword({ email, password });
                 if (error) throw error;
+                // Get the user's plan to see if they need to subscribe
+                const { data: { user } } = await supabase.auth.getUser();
+                if (user) {
+                    const { data: rest } = await supabase.from('restaurants').select('plan').eq('owner_id', user.id).single();
+                    if (rest && !rest.plan) {
+                        navigate('/subscription', { replace: true });
+                        return;
+                    }
+                }
                 navigate('/dashboard', { replace: true });
             }
         } catch (err) {

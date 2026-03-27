@@ -4,7 +4,10 @@ import { supabase } from '../supabaseClient';
 import { FiDownload, FiTrendingUp, FiShoppingBag, FiDollarSign, FiClock, FiCheckCircle, FiAlertCircle, FiBell, FiX } from 'react-icons/fi';
 import MainLayout from '../components/MainLayout';
 import Shimmer from '../components/Shimmer';
+import { useSubscription } from '../hooks/useSubscription';
+import PlanGate from '../components/PlanGate';
 
+// ... (skip down to AnalyticsPage component)
 function StatCard({ icon, label, value, sub, color = 'primary' }) {
     const colors = {
         primary: 'from-yellow-50 to-yellow-100 border-yellow-200',
@@ -74,7 +77,7 @@ function DashboardShimmer() {
         <div className="space-y-6 lg:space-y-8 animate-pulse">
             {/* Stat cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
-                {[1,2,3,4].map(i => (
+                {[1, 2, 3, 4].map(i => (
                     <div key={i} className="rounded-2xl border border-slate-100 bg-white p-5">
                         <Shimmer className="w-10 h-10 rounded-xl mb-4" />
                         <Shimmer className="h-3 w-20 rounded mb-2" />
@@ -86,7 +89,7 @@ function DashboardShimmer() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-100 p-6">
                     <Shimmer className="h-6 w-40 rounded mb-4" />
-                    {[1,2,3,4].map(i => (
+                    {[1, 2, 3, 4].map(i => (
                         <div key={i} className="flex items-center gap-3 py-3 border-b border-slate-50">
                             <Shimmer className="w-9 h-9 rounded-xl" />
                             <div className="flex-1 space-y-2">
@@ -99,7 +102,7 @@ function DashboardShimmer() {
                 </div>
                 <div className="bg-white rounded-2xl border border-slate-100 p-6">
                     <Shimmer className="h-6 w-32 rounded mb-4" />
-                    {[1,2,3].map(i => (
+                    {[1, 2, 3].map(i => (
                         <div key={i} className="flex items-center gap-3 py-3 border-b border-slate-50">
                             <Shimmer className="w-6 h-6 rounded-full" />
                             <div className="flex-1 space-y-2">
@@ -126,6 +129,8 @@ export default function AnalyticsPage() {
     const [allOrders, setAllOrders] = useState([]);
     const [isAccepting, setIsAccepting] = useState(true);
     const [restaurantId, setRestaurantId] = useState(null);
+    
+    const { limits, plan } = useSubscription(restaurantId);
 
     const loadMetrics = useCallback(async (restId) => {
         const { data: orders } = await supabase.from('orders').select('*, order_items(*)').eq('restaurant_id', restId).order('created_at', { ascending: false });
@@ -260,7 +265,14 @@ export default function AnalyticsPage() {
                 {/* Title + Accepting Orders Toggle */}
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div>
-                        <h2 className="text-3xl font-black tracking-tight text-charcoal">Good to see you! 👋</h2>
+                        <div className="flex items-center gap-3">
+                            <h2 className="text-3xl font-black tracking-tight text-charcoal">Good to see you! 👋</h2>
+                            {plan && (
+                                <span className="text-xs bg-primary/20 text-charcoal px-3 py-1 rounded-full uppercase tracking-widest font-black border border-primary/30 shadow-sm mt-1">
+                                    {plan} Plan
+                                </span>
+                            )}
+                        </div>
                         <p className="text-slate-400 mt-1 font-medium">Here's a live overview of your restaurant's performance.</p>
                     </div>
                     {/* Accepting Orders Toggle */}
@@ -288,33 +300,40 @@ export default function AnalyticsPage() {
                     </div>
 
                     {/* Main Content Grid */}
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                        {/* Recent Orders */}
-                        <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-100 p-6 shadow-sm">
-                            <div className="flex items-center justify-between mb-4">
-                                <h3 className="text-lg font-black text-charcoal">Recent Orders</h3>
-                                <button onClick={() => navigate('/orders')} className="text-xs font-bold text-primary hover:underline">View All →</button>
-                            </div>
-                            {recentOrders.length === 0 ? (
-                                <div className="h-48 flex flex-col items-center justify-center text-slate-400">
-                                    <FiShoppingBag className="w-10 h-10 mb-2 opacity-30" />
-                                    <p className="text-sm">No orders yet. Your orders will appear here.</p>
+                    <PlanGate 
+                        isAllowed={limits.hasAnalytics} 
+                        featureName="Analytics Dashboard"
+                        currentPlan={plan}
+                        restaurantId={restaurantId}
+                    >
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                            {/* Recent Orders */}
+                            <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-100 p-6 shadow-sm">
+                                <div className="flex items-center justify-between mb-4">
+                                    <h3 className="text-lg font-black text-charcoal">Recent Orders</h3>
+                                    <button onClick={() => navigate('/orders')} className="text-xs font-bold text-primary hover:underline">View All →</button>
                                 </div>
-                            ) : recentOrders.map(o => <RecentOrderRow key={o.id} order={o} />)}
-                        </div>
+                                {recentOrders.length === 0 ? (
+                                    <div className="h-48 flex flex-col items-center justify-center text-slate-400">
+                                        <FiShoppingBag className="w-10 h-10 mb-2 opacity-30" />
+                                        <p className="text-sm">No orders yet. Your orders will appear here.</p>
+                                    </div>
+                                ) : recentOrders.map(o => <RecentOrderRow key={o.id} order={o} />)}
+                            </div>
 
-                        {/* Top Dishes */}
-                        <div className="bg-white rounded-2xl border border-slate-100 p-6 shadow-sm">
-                            <div className="flex items-center justify-between mb-4">
-                                <h3 className="text-lg font-black text-charcoal">Top Dishes</h3>
-                            </div>
-                            {topDishes.length === 0 ? (
-                                <div className="h-48 flex flex-col items-center justify-center text-slate-400">
-                                    <p className="text-sm text-center">Top dishes will appear after customers start ordering.</p>
+                            {/* Top Dishes */}
+                            <div className="bg-white rounded-2xl border border-slate-100 p-6 shadow-sm">
+                                <div className="flex items-center justify-between mb-4">
+                                    <h3 className="text-lg font-black text-charcoal">Top Dishes</h3>
                                 </div>
-                            ) : topDishes.map((d, i) => <TopDishRow key={d.name} rank={i + 1} name={d.name} orders={d.orders} revenue={d.revenue} />)}
+                                {topDishes.length === 0 ? (
+                                    <div className="h-48 flex flex-col items-center justify-center text-slate-400">
+                                        <p className="text-sm text-center">Top dishes will appear after customers start ordering.</p>
+                                    </div>
+                                ) : topDishes.map((d, i) => <TopDishRow key={d.name} rank={i + 1} name={d.name} orders={d.orders} revenue={d.revenue} />)}
+                            </div>
                         </div>
-                    </div>
+                    </PlanGate>
 
                     {/* Fixed Bottom Bar */}
                     <div className="fixed bottom-0 left-0 right-0 w-full z-50 bg-white shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] p-3 pb-6 md:pb-3 lg:static lg:bg-transparent lg:shadow-none lg:p-0">

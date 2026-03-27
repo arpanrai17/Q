@@ -5,6 +5,8 @@ import MainLayout from '../components/MainLayout';
 import ConfirmDialog from '../components/ConfirmDialog';
 import Shimmer from '../components/Shimmer';
 import { FiPlus, FiTrash2, FiEdit2, FiToggleLeft, FiToggleRight } from 'react-icons/fi';
+import { useSubscription } from '../hooks/useSubscription';
+import ErrorDialog from '../components/ErrorDialog';
 
 const EMPTY_FORM = {
     display_name: '',
@@ -32,6 +34,9 @@ export default function OffersPage() {
     const [editingOffer, setEditingOffer] = useState(null);
     const [form, setForm] = useState(EMPTY_FORM);
     const [deleteDialog, setDeleteDialog] = useState({ open: false, id: null });
+    const [errorDialog, setErrorDialog] = useState({ isOpen: false, title: '', message: '' });
+
+    const { limits, canAddOffer } = useSubscription(restaurantId);
 
     useEffect(() => {
         async function load() {
@@ -54,6 +59,14 @@ export default function OffersPage() {
     }, [navigate]);
 
     const openNew = () => {
+        if (!canAddOffer(offers.length)) {
+            setErrorDialog({
+                isOpen: true,
+                title: 'Limit Reached',
+                message: `Your current plan only allows up to ${limits.maxOffers} active offers. Please upgrade your plan to add more.`
+            });
+            return;
+        }
         setEditingOffer(null);
         setForm(EMPTY_FORM);
         setShowForm(true);
@@ -143,10 +156,25 @@ export default function OffersPage() {
                         <h1 className="text-3xl font-black text-charcoal">Offers & Discounts</h1>
                         <p className="text-slate-500 font-medium mt-1">Create promo codes and automatic discounts for your customers.</p>
                     </div>
-                    <button onClick={openNew} className="btn-primary flex items-center gap-2">
+                    <button onClick={openNew} className="btn-primary flex items-center gap-2 shadow-sm transition-transform active:scale-95">
                         <FiPlus /> Create Offer
                     </button>
                 </div>
+
+                {/* Subscription Limit Banner */}
+                {limits.maxOffers !== Infinity && (
+                    <div className="mb-8 p-4 bg-primary/10 border border-primary/20 rounded-2xl flex items-center justify-between">
+                        <div>
+                            <h3 className="font-bold text-charcoal text-sm">Active Offers Limit</h3>
+                            <p className="text-xs text-slate-500 mt-1">You have {offers.length} out of {limits.maxOffers} permitted offers.</p>
+                        </div>
+                        {offers.length >= limits.maxOffers && (
+                            <button onClick={() => navigate('/subscription')} className="bg-white text-charcoal border border-slate-200 px-4 py-2 rounded-lg text-xs font-black shadow-sm hover:border-primary transition-colors uppercase tracking-wider">
+                                Upgrade Plan
+                            </button>
+                        )}
+                    </div>
+                )}
 
                 {/* Form */}
                 {showForm && (
@@ -328,6 +356,13 @@ export default function OffersPage() {
                 isDestructive
                 onConfirm={handleDelete}
                 onCancel={() => setDeleteDialog({ open: false, id: null })}
+            />
+
+            <ErrorDialog
+                isOpen={errorDialog.isOpen}
+                title={errorDialog.title}
+                message={errorDialog.message}
+                onClose={() => setErrorDialog({ ...errorDialog, isOpen: false })}
             />
         </MainLayout>
     );

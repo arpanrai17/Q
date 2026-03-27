@@ -4,6 +4,7 @@ import MainLayout from '../components/MainLayout';
 import { supabase } from '../supabaseClient';
 import { compressImage } from '../lib/imageUtils';
 import { FiSave, FiUpload } from 'react-icons/fi';
+import ErrorDialog from '../components/ErrorDialog';
 
 export default function SettingsPage() {
     const navigate = useNavigate();
@@ -15,6 +16,9 @@ export default function SettingsPage() {
     const [logoFile, setLogoFile] = useState(null);
     const [logoPreview, setLogoPreview] = useState(null);
     const [uploadingLogo, setUploadingLogo] = useState(false);
+    const [errorDialog, setErrorDialog] = useState({ isOpen: false, title: '', message: '' });
+
+    const showError = (title, message) => setErrorDialog({ isOpen: true, title, message });
 
     useEffect(() => {
         async function loadRestaurant() {
@@ -41,7 +45,7 @@ export default function SettingsPage() {
     const handleLogoChange = (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        if (file.size > 2 * 1024 * 1024) return alert('Logo must be under 2MB');
+        if (file.size > 2 * 1024 * 1024) return showError('File Too Large', 'Logo must be under 2MB.');
         setLogoFile(file);
         setLogoPreview(URL.createObjectURL(file));
     };
@@ -58,7 +62,7 @@ export default function SettingsPage() {
             const { data: urlData } = supabase.storage.from('menu-images').getPublicUrl(filePath);
             return urlData?.publicUrl || null;
         } catch (err) {
-            alert('Failed to upload logo: ' + err.message);
+            showError('Upload Failed', 'Failed to upload logo: ' + err.message);
             return restaurant?.logo_url || null;
         } finally {
             setUploadingLogo(false);
@@ -68,8 +72,8 @@ export default function SettingsPage() {
     const handleSave = async (e) => {
         e.preventDefault();
         if (!restaurant) return;
-        if (!form.name.trim()) return alert('Restaurant Name is required');
-        if (form.phone && !/^\d{10}$/.test(form.phone)) return alert('Contact Number must be 10 digits');
+        if (!form.name.trim()) return showError('Validation Error', 'Restaurant Name is required.');
+        if (form.phone && !/^\d{10}$/.test(form.phone)) return showError('Validation Error', 'Contact Number must be exactly 10 digits.');
 
         setSaving(true);
         const logoUrl = await uploadLogo();
@@ -86,7 +90,7 @@ export default function SettingsPage() {
         }).eq('id', restaurant.id);
 
         setSaving(false);
-        if (error) return alert('Error: ' + error.message);
+        if (error) return showError('Save Failed', error.message);
         setRestaurant(prev => ({ ...prev, ...form, logo_url: logoUrl }));
         setLogoFile(null);
         setSaved(true);
@@ -99,7 +103,7 @@ export default function SettingsPage() {
         const { error } = await supabase.from('restaurants').update({ is_accepting_orders: newVal }).eq('id', restaurant.id);
         if (error) {
             setIsAccepting(!newVal);
-            alert('Failed to update');
+            showError('Update Failed', 'Could not update order status. Please try again.');
         }
     };
 
@@ -225,6 +229,12 @@ export default function SettingsPage() {
                 </div>
             </main>
             <div className="fixed top-0 right-0 -z-10 w-[500px] h-[500px] bg-primary/5 blur-[120px] rounded-full pointer-events-none" />
+            <ErrorDialog
+                isOpen={errorDialog.isOpen}
+                title={errorDialog.title}
+                message={errorDialog.message}
+                onClose={() => setErrorDialog({ ...errorDialog, isOpen: false })}
+            />
         </MainLayout>
     );
 }

@@ -9,6 +9,7 @@ import OrderModal from '../components/OrderModal';
 import MyOrdersModal from '../components/MyOrdersModal';
 import SpecialOffers from '../components/SpecialOffers';
 import CustomerOrderTracker from '../components/CustomerOrderTracker';
+import ErrorDialog from '../components/ErrorDialog';
 
 export default function MenuPage() {
     const { restaurantId } = useParams();
@@ -22,6 +23,10 @@ export default function MenuPage() {
     const location = useLocation();
     const tableParam = new URLSearchParams(location.search).get('table');
     const [tableNumber, setTableNumber] = useState(tableParam || '');
+
+    // Error Dialog State
+    const [errorDialog, setErrorDialog] = useState({ isOpen: false, title: '', message: '' });
+    const showError = (title, message) => setErrorDialog({ isOpen: true, title, message });
 
     // Sponsored / Featured dishes
     const [sponsoredItems, setSponsoredItems] = useState([]);
@@ -145,7 +150,7 @@ export default function MenuPage() {
         try {
             // Check if restaurant is accepting orders
             if (restaurant && restaurant.is_accepting_orders === false) {
-                alert('This restaurant is currently not accepting orders. Please try again later.');
+                showError('Orders Paused', 'This restaurant is currently not accepting orders. Please try again later.');
                 return null;
             }
 
@@ -156,13 +161,13 @@ export default function MenuPage() {
                 customer_name: customerDetails.name,
                 customer_phone: customerDetails.phone,
                 table_number: customerDetails.table,
-                total: finalTotal,
-                applied_promo: customerDetails.applied_promo || '',
+                total_amount: finalTotal,
+                applied_offer_id: customerDetails.applied_promo || null,
                 discount_amount: customerDetails.discount_amount || 0,
                 status: 'pending',
                 payment_status: customerDetails.payment_method === 'online' ? 'pending' : 'unpaid',
                 payment_method: customerDetails.payment_method || 'counter',
-                payment_id: ''
+                payment_id: null
             };
 
             const { data: initialData, error: initialErr } = await supabase
@@ -175,7 +180,7 @@ export default function MenuPage() {
                         restaurant_id: restaurantId,
                         customer_name: customerDetails.name,
                         table_number: customerDetails.table,
-                        total: finalTotal,
+                        total_amount: finalTotal,
                         status: 'pending'
                     };
                     const { data: fallbackData, error: fallbackErr } = await supabase
@@ -206,7 +211,8 @@ export default function MenuPage() {
             setCart({});
             return { orderId: order.id };
         } catch (err) {
-            alert("Failed to place order. Please try again or ask the counter.");
+            console.error(err);
+            showError('Order Failed', "Failed to place order. Please try again or ask the counter.");
             return null;
         }
     };
@@ -322,13 +328,13 @@ export default function MenuPage() {
 
             <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 md:px-6 py-6 mb-24">
                 {/* Hero Banner */}
-                <section className="relative w-full aspect-[21/9] md:aspect-[3/1] rounded-2xl overflow-hidden mb-12 group shadow-xl shadow-charcoal/5">
+                <section className="relative w-full aspect-[4/1] md:aspect-[3/1] rounded-2xl overflow-hidden mb-6 md:mb-12 group shadow-xl shadow-charcoal/5">
                     <img className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" alt="Restaurant" src={restaurant?.logo_url || "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&q=80&w=2070"} />
-                    <div className="absolute inset-0 bg-gradient-to-t from-charcoal/90 via-charcoal/30 to-transparent flex flex-col justify-end p-8 md:p-16">
+                    <div className="absolute inset-0 bg-gradient-to-t from-charcoal/90 via-charcoal/30 to-transparent flex flex-col justify-end p-4 md:p-16">
                         <div className="flex flex-col gap-1">
-                            {tableParam && <span className="text-white/80 text-sm font-medium backdrop-blur-md bg-white/10 px-3 py-1 rounded-full border border-white/20 w-fit">Table {tableParam}</span>}
-                            <h1 className="text-white text-5xl md:text-7xl font-black leading-tight tracking-tighter truncate mb-2">{restaurant?.name || 'Restaurant Menu'}</h1>
-                            <p className="text-white/70 text-sm md:text-lg max-w-xl font-medium line-clamp-2">{restaurant?.description || 'Exquisite flavors crafted with fresh, local ingredients.'}</p>
+                            {tableParam && <span className="hidden md:inline-block text-white/80 text-sm font-medium backdrop-blur-md bg-white/10 px-3 py-1 rounded-full border border-white/20 w-fit">Table {tableParam}</span>}
+                            <h1 className="text-white text-2xl md:text-7xl font-black leading-tight tracking-tighter truncate mb-1 md:mb-2">{restaurant?.name || 'Restaurant Menu'}</h1>
+                            <p className="text-white/70 text-xs md:text-lg max-w-xl font-medium line-clamp-1 md:line-clamp-2">{restaurant?.description || 'Exquisite flavors crafted with fresh, local ingredients.'}</p>
                         </div>
                     </div>
                 </section>
@@ -390,6 +396,13 @@ export default function MenuPage() {
             {trackedOrderId && (
                 <CustomerOrderTracker orderId={trackedOrderId} onClose={() => setTrackedOrderId(null)} />
             )}
+
+            <ErrorDialog 
+                isOpen={errorDialog.isOpen} 
+                title={errorDialog.title} 
+                message={errorDialog.message} 
+                onClose={() => setErrorDialog({ ...errorDialog, isOpen: false })} 
+            />
         </div>
     );
 }

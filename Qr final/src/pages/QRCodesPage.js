@@ -4,25 +4,38 @@ import { useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { FiDownload, FiPrinter, FiTrash2, FiPlus } from 'react-icons/fi';
 import MainLayout from '../components/MainLayout';
+import { useSubscription } from '../hooks/useSubscription';
+import ErrorDialog from '../components/ErrorDialog';
 
 export default function QRCodesPage() {
     const navigate = useNavigate();
     const [restaurantId, setRestaurantId] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [tableCount, setTableCount] = useState(12);
+    const [tableCount, setTableCount] = useState(3);
     // Deleted tables tracked locally
     const [deletedTables, setDeletedTables] = useState([]);
     const [confirmDelete, setConfirmDelete] = useState(null);
+    const [errorDialog, setErrorDialog] = useState({ isOpen: false, title: '', message: '' });
+    const [restaurantName, setRestaurantName] = useState('SmartMenu');
+
+    const { limits, canAddQR } = useSubscription(restaurantId);
 
     useEffect(() => {
         async function loadData() {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) return navigate('/login');
-            const { data: rest } = await supabase.from('restaurants').select('id').eq('owner_id', user.id).single();
+            const { data: rest } = await supabase.from('restaurants').select('id, plan, name').eq('owner_id', user.id).single();
             if (!rest) return;
             setRestaurantId(rest.id);
+            if (rest.name) setRestaurantName(rest.name);
             const savedCount = localStorage.getItem(`tableCount_${rest.id}`);
-            if (savedCount) setTableCount(parseInt(savedCount, 10));
+            if (savedCount) {
+                setTableCount(parseInt(savedCount, 10));
+            } else {
+                // Default table count logic based on plan if no saved count
+                const planCounts = { starter: 3, growth: 5, pro: 12 };
+                setTableCount(planCounts[rest.plan] || 3);
+            }
             const savedDeleted = JSON.parse(localStorage.getItem(`deletedQRTables_${rest.id}`) || '[]');
             setDeletedTables(savedDeleted);
             setLoading(false);
@@ -30,14 +43,36 @@ export default function QRCodesPage() {
         loadData();
     }, [navigate]);
 
+    const visibleTables = Array.from({ length: tableCount + deletedTables.length }, (_, i) => i + 1)
+        .filter(n => !deletedTables.includes(n))
+        .slice(0, tableCount);
+
     const handleUpdateTableCount = (newCount) => {
         const count = Math.max(1, parseInt(newCount, 10) || 1);
+        if (count > limits.maxQrs && count > visibleTables.length) {
+            setErrorDialog({
+                isOpen: true,
+                title: 'Limit Reached',
+                message: `Your current plan only allows up to ${limits.maxQrs} QR codes. Please upgrade your plan to generate more.`
+            });
+            return;
+        }
+        
+        // If they enter a count less than the visible tables, we don't automatically delete. We just cap tableCount.
+        // Actually, replacing visibleTables requires matching `tableCount` with what's visible.
         setTableCount(count);
         localStorage.setItem(`tableCount_${restaurantId}`, count);
-        // Also update TablesPage
     };
 
     const handleAddTable = () => {
+        if (!canAddQR(visibleTables.length)) {
+            setErrorDialog({
+                isOpen: true,
+                title: 'Limit Reached',
+                message: `Your current plan only allows up to ${limits.maxQrs} QR codes. Please upgrade your plan to generate more.`
+            });
+            return;
+        }
         const newCount = tableCount + 1;
         setTableCount(newCount);
         localStorage.setItem(`tableCount_${restaurantId}`, newCount);
@@ -59,10 +94,6 @@ export default function QRCodesPage() {
         localStorage.setItem(`tableCount_${restaurantId}`, newCount);
         setConfirmDelete(null);
     };
-
-    const visibleTables = Array.from({ length: tableCount + deletedTables.length }, (_, i) => i + 1)
-        .filter(n => !deletedTables.includes(n))
-        .slice(0, tableCount);
 
     const getMenuUrl = (tableNumber) => `${window.location.origin}/menu/${restaurantId}?table=${tableNumber}`;
 
@@ -176,7 +207,7 @@ export default function QRCodesPage() {
                     {visibleTables.map(table => (
                         <div key={`print-${table}`} className="border-4 border-charcoal p-8 flex flex-col items-center justify-center rounded-3xl break-inside-avoid mb-8 h-[500px]">
                             <h2 className="text-4xl font-black text-charcoal mb-2 uppercase tracking-wide">
-                                {restaurantId ? 'SmartMenu' : 'SmartMenu'} {/* Fallback while we add name fetch later if needed */}
+                                {restaurantName}
                             </h2>
                             <p className="text-lg font-bold text-slate-500 mb-12">Scan to Order</p>
                             <QRCodeSVG value={getMenuUrl(table)} size={240} level="H" includeMargin={true} fgColor="#1c1a0d" />
@@ -184,6 +215,13 @@ export default function QRCodesPage() {
                         </div>
                     ))}
                 </div>
+
+                <ErrorDialog
+                    isOpen={errorDialog.isOpen}
+                    title={errorDialog.title}
+                    message={errorDialog.message}
+                    onClose={() => setErrorDialog({ ...errorDialog, isOpen: false })}
+                />
         </MainLayout>
     );
 }
