@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
+import { compressImage } from '../lib/imageUtils';
 
 export default function LoginPage() {
     const navigate = useNavigate();
@@ -9,8 +10,12 @@ export default function LoginPage() {
     // Form fields
     const [restaurantName, setRestaurantName] = useState('');
     const [phone, setPhone] = useState('');
+    const [city, setCity] = useState('');
+    const [address, setAddress] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [logoFile, setLogoFile] = useState(null);
+    const [logoPreview, setLogoPreview] = useState('');
 
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
@@ -22,6 +27,14 @@ export default function LoginPage() {
         });
     }, [navigate]);
 
+    const handleLogoChange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (file.size > 2 * 1024 * 1024) { alert('Logo must be under 2MB'); return; }
+        setLogoFile(file);
+        setLogoPreview(URL.createObjectURL(file));
+    };
+
     async function handleSubmit(e) {
         e.preventDefault();
         setLoading(true);
@@ -30,7 +43,7 @@ export default function LoginPage() {
         try {
             if (isSignUp) {
                 // 1. Basic validation
-                if (!restaurantName.trim()) throw new Error('Restaurant Name is required');
+                if (!restaurantName.trim()) throw new Error('Restaurant/Cafe Name is required');
                 if (!phone.trim()) throw new Error('Contact Number is required');
                 if (phone.length !== 10) throw new Error('Contact Number must be 10 digits');
 
@@ -39,11 +52,31 @@ export default function LoginPage() {
                 if (signUpErr) throw signUpErr;
 
                 if (authData.user) {
-                    // 3. Create restaurant profile immediately
+                    // 3. Upload logo if provided (optional)
+                    let logoUrl = null;
+                    if (logoFile) {
+                        try {
+                            const compressed = await compressImage(logoFile, { maxWidthOrHeight: 800 });
+                            const fileName = `logos/${authData.user.id}-${Date.now()}.jpg`;
+                            const { error: upErr } = await supabase.storage
+                                .from('menu-images').upload(fileName, compressed, { upsert: true });
+                            if (!upErr) {
+                                const { data: urlData } = supabase.storage.from('menu-images').getPublicUrl(fileName);
+                                logoUrl = urlData?.publicUrl || null;
+                            }
+                        } catch (_) { /* logo upload failed silently, continue */ }
+                    }
+
+                    // 4. Create restaurant profile
                     const { error: profileErr } = await supabase.from('restaurants').insert({
                         owner_id: authData.user.id,
                         name: restaurantName.trim(),
-                        phone: phone.trim()
+                        phone: phone.trim(),
+                        city: city.trim(),
+                        address: address.trim(),
+                        logo_url: logoUrl,
+                        currency: 'INR',
+                        is_accepting_orders: true,
                     });
                     if (profileErr) throw profileErr;
 
@@ -67,7 +100,7 @@ export default function LoginPage() {
     }
 
     return (
-        <div className="min-h-screen bg-background-light flex">
+        <div className="min-h-screen bg-white flex">
             {/* Left — Hero Image */}
             <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden rounded-r-3xl">
                 <img
@@ -97,41 +130,93 @@ export default function LoginPage() {
 
             {/* Right — Login Form */}
             <div className="flex-1 flex items-center justify-center p-8 overflow-y-auto">
-                <div className="w-full max-w-md animate-fade-in py-8">
+                <div className="w-full max-w-md py-8">
                     <h1 className="text-3xl font-black tracking-tight text-slate-900">
-                        {isSignUp ? 'Create Restaurant Account' : 'Admin Login'}
+                        {isSignUp ? 'Register Your Cafe' : 'Admin Login'}
                     </h1>
                     <p className="text-slate-500 mt-2 mb-8">
-                        {isSignUp ? 'Join QR Menu Pro and digitize your restaurant today.' : 'Welcome back! Please enter your details.'}
+                        {isSignUp ? 'Set up your digital QR menu in minutes.' : 'Welcome back! Please enter your details.'}
                     </p>
 
                     <form onSubmit={handleSubmit} className="space-y-5">
                         {/* Extra fields for Sign Up */}
                         {isSignUp && (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 animate-fade-in">
+                            <div className="space-y-4 animate-fade-in">
+                                {/* Logo Upload (Optional) */}
                                 <div>
-                                    <label className="block text-sm font-semibold text-slate-700 mb-2">Restaurant Name</label>
-                                    <input
-                                        type="text" value={restaurantName} onChange={(e) => setRestaurantName(e.target.value)}
-                                        required placeholder="e.g. Green Bistro" className="input-field"
-                                    />
+                                    <label className="block text-sm font-semibold text-slate-700 mb-2">
+                                        Cafe Logo <span className="text-slate-400 font-normal">(Optional)</span>
+                                    </label>
+                                    <div className="flex items-center gap-4">
+                                        <div 
+                                            onClick={() => document.getElementById('reg-logo').click()}
+                                            className="w-16 h-16 rounded-xl bg-slate-50 border-2 border-dashed border-slate-200 flex items-center justify-center overflow-hidden cursor-pointer hover:border-primary transition-colors"
+                                        >
+                                            {logoPreview ? (
+                                                <img src={logoPreview} alt="Logo" className="w-full h-full object-cover rounded-xl" />
+                                            ) : (
+                                                <svg className="w-6 h-6 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 21h16.5a2.25 2.25 0 002.25-2.25V6.75a2.25 2.25 0 00-2.25-2.25H3.75A2.25 2.25 0 001.5 6.75v11.25c0 1.242 1.008 2.25 2.25 2.25z" />
+                                                </svg>
+                                            )}
+                                        </div>
+                                        <div>
+                                            <button type="button" onClick={() => document.getElementById('reg-logo').click()}
+                                                className="text-sm font-bold text-primary hover:underline">
+                                                {logoPreview ? 'Change Logo' : 'Upload Logo'}
+                                            </button>
+                                            <p className="text-xs text-slate-400 mt-0.5">JPG, PNG. Max 2MB.</p>
+                                        </div>
+                                        <input id="reg-logo" type="file" className="hidden" accept="image/*" onChange={handleLogoChange} />
+                                    </div>
                                 </div>
-                                <div>
-                                    <label className="block text-sm font-semibold text-slate-700 mb-2">Contact Number</label>
-                                    <input
-                                        type="tel" value={phone} maxLength={10}
-                                        onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                                        required placeholder="10-digit number" className="input-field"
-                                    />
+
+                                {/* Name & Phone */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-sm font-semibold text-slate-700 mb-2">Cafe / Restaurant Name *</label>
+                                        <input
+                                            type="text" value={restaurantName} onChange={(e) => setRestaurantName(e.target.value)}
+                                            required placeholder="e.g. Green Bistro" className="input-field"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-semibold text-slate-700 mb-2">Contact Number *</label>
+                                        <input
+                                            type="tel" value={phone} maxLength={10}
+                                            onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                                            required placeholder="10-digit number" className="input-field"
+                                        />
+                                    </div>
+                                </div>
+
+                                {/* City & Address */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-sm font-semibold text-slate-700 mb-2">
+                                            City <span className="text-slate-400 font-normal">(Optional)</span>
+                                        </label>
+                                        <input
+                                            type="text" value={city} onChange={(e) => setCity(e.target.value)}
+                                            placeholder="e.g. Mumbai" className="input-field"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-semibold text-slate-700 mb-2">
+                                            Address <span className="text-slate-400 font-normal">(Optional)</span>
+                                        </label>
+                                        <input
+                                            type="text" value={address} onChange={(e) => setAddress(e.target.value)}
+                                            placeholder="e.g. MG Road, Andheri" className="input-field"
+                                        />
+                                    </div>
                                 </div>
                             </div>
                         )}
 
                         {/* Email */}
                         <div>
-                            <label className="block text-sm font-semibold text-slate-700 mb-2">
-                                Email Address
-                            </label>
+                            <label className="block text-sm font-semibold text-slate-700 mb-2">Email Address</label>
                             <div className="relative">
                                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
                                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
@@ -139,21 +224,15 @@ export default function LoginPage() {
                                     </svg>
                                 </span>
                                 <input
-                                    type="email"
-                                    value={email}
-                                    onChange={(e) => setEmail(e.target.value)}
-                                    required
-                                    placeholder="e.g. owner@restaurant.com"
-                                    className="input-field pl-12"
+                                    type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+                                    required placeholder="e.g. owner@restaurant.com" className="input-field pl-12"
                                 />
                             </div>
                         </div>
 
                         {/* Password */}
                         <div>
-                            <label className="block text-sm font-semibold text-slate-700 mb-2">
-                                Password
-                            </label>
+                            <label className="block text-sm font-semibold text-slate-700 mb-2">Password</label>
                             <div className="relative">
                                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
                                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
@@ -161,19 +240,12 @@ export default function LoginPage() {
                                     </svg>
                                 </span>
                                 <input
-                                    type={showPassword ? 'text' : 'password'}
-                                    value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
-                                    required
-                                    minLength={6}
-                                    placeholder="••••••••"
-                                    className="input-field pl-12 pr-12"
+                                    type={showPassword ? 'text' : 'password'} value={password}
+                                    onChange={(e) => setPassword(e.target.value)} required minLength={6}
+                                    placeholder="••••••••" className="input-field pl-12 pr-12"
                                 />
-                                <button
-                                    type="button"
-                                    onClick={() => setShowPassword(!showPassword)}
-                                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                                >
+                                <button type="button" onClick={() => setShowPassword(!showPassword)}
+                                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
                                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                                         {showPassword ? (
                                             <path strokeLinecap="round" strokeLinejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" />
@@ -190,18 +262,14 @@ export default function LoginPage() {
 
                         {/* Error */}
                         {error && (
-                            <div className="bg-red-50 border border-red-200 text-red-600 text-sm rounded-lg px-4 py-3 animate-fade-in">
+                            <div className="bg-red-50 border border-red-200 text-red-600 text-sm rounded-lg px-4 py-3">
                                 {error}
                             </div>
                         )}
 
                         {/* Submit */}
-                        <button
-                            type="submit"
-                            disabled={loading}
-                            className="w-full btn-primary h-12 flex items-center justify-center gap-2 
-                         disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
+                        <button type="submit" disabled={loading}
+                            className="w-full btn-primary h-12 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
                             {loading ? (
                                 <div className="w-5 h-5 border-2 border-slate-900/30 border-t-slate-900 rounded-full animate-spin" />
                             ) : (
@@ -210,26 +278,19 @@ export default function LoginPage() {
                         </button>
                     </form>
 
-                    {/* Divider mask wrapper so it doesn't bump the bottom visually */}
                     <div className="mt-8 pt-6 border-t border-slate-100">
-                        {/* Toggle */}
                         <p className="text-center text-sm text-slate-500">
                             {isSignUp ? 'Already have an account? ' : 'New restaurant owner? '}
                             <button
                                 onClick={() => { setIsSignUp(!isSignUp); setError(''); }}
-                                className="font-bold text-primary hover:underline hover:text-green-600 transition-colors"
+                                className="font-bold text-primary hover:underline transition-colors"
                             >
                                 {isSignUp ? 'Sign In instead' : 'Create an account'}
                             </button>
                         </p>
-
-                        {/* Footer links removed */}
                     </div>
                 </div>
             </div>
-
-            {/* Background decoration */}
-            <div className="fixed top-0 right-0 -z-10 w-[500px] h-[500px] bg-primary/5 blur-[120px] rounded-full pointer-events-none" />
         </div>
     );
 }

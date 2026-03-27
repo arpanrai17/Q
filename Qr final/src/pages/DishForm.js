@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
+import { compressImage } from '../lib/imageUtils';
 import { FiArrowLeft, FiUpload, FiSave, FiX } from 'react-icons/fi';
 import TopNav from '../components/TopNav';
 
@@ -82,13 +83,19 @@ export default function DishForm() {
     }
 
     async function uploadImage(file) {
-        const ext = file.name.split('.').pop();
-        const fileName = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}.${ext}`;
-        const { error: uploadErr } = await supabase.storage
-            .from('dish-images').upload(fileName, file, { cacheControl: '3600', upsert: false });
-        if (uploadErr) throw uploadErr;
-        const { data } = supabase.storage.from('dish-images').getPublicUrl(fileName);
-        return data.publicUrl;
+        try {
+            const compressed = await compressImage(file, { maxWidthOrHeight: 1200, quality: 0.8 });
+            const ext = 'jpg';
+            const fileName = `dishes/${Date.now()}-${Math.random().toString(36).substr(2, 9)}.${ext}`;
+            const { error: uploadErr } = await supabase.storage
+                .from('menu-images').upload(fileName, compressed, { cacheControl: '3600', upsert: false });
+            if (uploadErr) throw uploadErr;
+            const { data } = supabase.storage.from('menu-images').getPublicUrl(fileName);
+            return data.publicUrl;
+        } catch (err) {
+            console.error('Image upload failed:', err);
+            throw err;
+        }
     }
 
     async function handleSubmit(e) {

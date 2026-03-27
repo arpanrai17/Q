@@ -2,15 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { HiOutlineChartBar, HiOutlineCollection, HiOutlineCog } from 'react-icons/hi';
-import { FiShoppingBag, FiMaximize } from 'react-icons/fi';
-import { MdOutlineTableRestaurant, MdOutlineRedeem, MdOutlineKitchen, MdOutlineReceipt } from 'react-icons/md';
-import { BsCalendarCheck } from 'react-icons/bs';
+import { FiShoppingBag, FiMaximize, FiStar } from 'react-icons/fi';
+import { MdOutlineRedeem } from 'react-icons/md';
 
 function Sidebar({ active, isMobileOpen: propIsMobileOpen, setIsMobileOpen: propSetIsMobileOpen }) {
     const navigate = useNavigate();
     const location = useLocation();
     const [pendingCount, setPendingCount] = useState(0);
-    const [kitchenCount, setKitchenCount] = useState(0);
     const [userName, setUserName] = useState('Owner');
     
     // Internal state fallback for pages using CustomEvent
@@ -53,14 +51,6 @@ function Sidebar({ active, isMobileOpen: propIsMobileOpen, setIsMobileOpen: prop
 
             setPendingCount(count || 0);
 
-            // Also count kitchen-active orders (pending + preparing)
-            const { count: kitCount } = await supabase
-                .from('orders')
-                .select('*', { count: 'exact', head: true })
-                .eq('restaurant_id', rest.id)
-                .in('status', ['pending', 'preparing']);
-            setKitchenCount(kitCount || 0);
-
             subscription = supabase
                 .channel('sidebar-pending')
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `restaurant_id=eq.${rest.id}` }, async () => {
@@ -70,12 +60,6 @@ function Sidebar({ active, isMobileOpen: propIsMobileOpen, setIsMobileOpen: prop
                         .eq('restaurant_id', rest.id)
                         .eq('status', 'pending');
                     setPendingCount(c || 0);
-                    const { count: kc } = await supabase
-                        .from('orders')
-                        .select('*', { count: 'exact', head: true })
-                        .eq('restaurant_id', rest.id)
-                        .in('status', ['pending', 'preparing']);
-                    setKitchenCount(kc || 0);
                 })
                 .subscribe();
         }
@@ -91,12 +75,9 @@ function Sidebar({ active, isMobileOpen: propIsMobileOpen, setIsMobileOpen: prop
         { name: 'Dashboard', icon: HiOutlineChartBar, path: '/dashboard' },
         { name: 'Menu Management', icon: HiOutlineCollection, path: '/menu-manager' },
         { name: 'Offers', icon: MdOutlineRedeem, path: '/offers' },
+        { name: 'Featured Items', icon: FiStar, path: '/sponsored' },
         { name: 'Orders', icon: FiShoppingBag, path: '/orders', badge: pendingCount },
-        { name: 'Kitchen', icon: MdOutlineKitchen, path: '/kitchen', badge: kitchenCount },
-        { name: 'Running Bill', icon: MdOutlineReceipt, path: '/running-bill' },
-        { name: 'Reservations', icon: BsCalendarCheck, path: '/reservations' },
         { name: 'QR Codes', icon: FiMaximize, path: '/qr-codes' },
-        { name: 'Tables', icon: MdOutlineTableRestaurant, path: '/tables' },
         { name: 'Settings', icon: HiOutlineCog, path: '/settings' },
     ];
 
@@ -111,15 +92,15 @@ function Sidebar({ active, isMobileOpen: propIsMobileOpen, setIsMobileOpen: prop
             )}
 
             <aside className={`
-                fixed inset-y-0 left-0 z-[999] w-64 bg-white border-r border-[#F4F2E6] flex flex-col h-full
+                fixed inset-y-0 left-0 z-[999] w-64 bg-white border-r border-slate-100 flex flex-col h-full
                 transform transition-transform duration-300 ease-in-out shadow-2xl
                 lg:static lg:translate-x-0 lg:shadow-none lg:z-50 lg:h-screen lg:sticky lg:top-0
                 ${isMobileOpen ? 'translate-x-0' : '-translate-x-full'}
             `}>
             {/* Logo Section */}
             <div className="px-6 py-8 flex items-center gap-3">
-                <div className="w-10 h-10 bg-charcoal rounded-2xl flex items-center justify-center text-primary transform rotate-12">
-                    <span className="material-symbols-outlined font-bold text-xl -rotate-12">restaurant_menu</span>
+                <div className="w-10 h-10 bg-primary rounded-2xl flex items-center justify-center text-charcoal">
+                    <span className="material-symbols-outlined font-bold text-xl">restaurant_menu</span>
                 </div>
                 <div className="flex flex-col">
                     <h2 className="text-lg font-black tracking-tight text-charcoal leading-none">SmartMenu</h2>
@@ -143,7 +124,7 @@ function Sidebar({ active, isMobileOpen: propIsMobileOpen, setIsMobileOpen: prop
                             className={`w-full group flex items-center justify-between px-4 py-3.5 rounded-xl transition-all duration-200
                                 ${isActive
                                     ? 'bg-primary text-charcoal shadow-sm'
-                                    : 'text-slate-500 hover:bg-[#FCFAF5] hover:text-charcoal'}`}
+                                    : 'text-slate-500 hover:bg-slate-50 hover:text-charcoal'}`}
                         >
                             <div className="flex items-center gap-3">
                                 <Icon className={`w-5 h-5 ${isActive ? 'text-charcoal' : 'text-slate-400 group-hover:text-charcoal'}`} />
@@ -162,8 +143,8 @@ function Sidebar({ active, isMobileOpen: propIsMobileOpen, setIsMobileOpen: prop
             </nav>
 
             {/* Bottom Profile Info */}
-            <div className="p-4 border-t border-[#F4F2E6]">
-                <div className="p-4 bg-[#FCFAF5] rounded-2xl flex items-center gap-3">
+            <div className="p-4 border-t border-slate-100">
+                <div className="p-4 bg-slate-50 rounded-2xl flex items-center gap-3">
                     <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center overflow-hidden border-2 border-white shadow-sm">
                         <span className="material-symbols-outlined text-primary">person</span>
                     </div>

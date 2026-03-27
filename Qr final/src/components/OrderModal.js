@@ -31,17 +31,17 @@ export default function OrderModal({ isOpen, onClose, cart, total, tableNumber, 
     }, [isOpen, tableNumber]);
 
     const handleApplyPromo = async () => {
-        // ... (rest of handleApplyPromo is same)
         if (!promoCode.trim()) return;
         setIsValidating(true);
         setPromoError('');
         try {
             const { data, error } = await supabase
-                .from('special_offers')
+                .from('offers')
                 .select('*')
                 .eq('restaurant_id', restaurantId)
-                .eq('promo_code', promoCode.trim())
+                .eq('promo_code', promoCode.trim().toUpperCase())
                 .eq('is_active', true)
+                .eq('is_auto_apply', false)
                 .single();
 
             if (error || !data) {
@@ -50,8 +50,14 @@ export default function OrderModal({ isOpen, onClose, cart, total, tableNumber, 
                 return;
             }
 
-            if (data.expiry_date && new Date(data.expiry_date) < new Date()) {
+            if (data.end_date && new Date(data.end_date) < new Date()) {
                 setPromoError('This coupon has expired');
+                setAppliedPromo(null);
+                return;
+            }
+
+            if (data.start_date && new Date(data.start_date) > new Date()) {
+                setPromoError('This coupon is not yet active');
                 setAppliedPromo(null);
                 return;
             }
@@ -62,17 +68,28 @@ export default function OrderModal({ isOpen, onClose, cart, total, tableNumber, 
                 return;
             }
 
+            if (data.max_redemptions_total && (data.total_redemptions || 0) >= data.max_redemptions_total) {
+                setPromoError('This coupon has reached its usage limit');
+                setAppliedPromo(null);
+                return;
+            }
+
             let discount = 0;
-            if (data.discount_type === 'percentage') {
+            if (data.type === 'percentage') {
                 discount = (data.discount_value / 100) * total;
-            } else {
+            } else if (data.type === 'flat') {
                 discount = data.discount_value;
+            } else if (data.type === 'free_item') {
+                discount = 0; // Free item added to order separately
             }
 
             setAppliedPromo({
                 code: data.promo_code,
-                discount_amount: discount,
-                title: data.title
+                discount_amount: Math.min(discount, total),
+                display_name: data.display_name,
+                offer_id: data.id,
+                type: data.type,
+                free_item_id: data.free_item_id,
             });
         } catch {
             setPromoError('Error validating coupon');

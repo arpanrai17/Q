@@ -9,11 +9,8 @@ import OrdersPage from './pages/OrdersPage';
 import MenuManagerPage from './pages/MenuManagerPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import QRCodesPage from './pages/QRCodesPage';
-import ReservationsPage from './pages/ReservationsPage';
-import TablesPage from './pages/TablesPage';
 import OffersPage from './pages/OffersPage';
-import KitchenPage from './pages/KitchenPage';
-import RunningBillPage from './pages/RunningBillPage';
+import SponsoredPage from './pages/SponsoredPage';
 import NotFoundPage from './pages/NotFoundPage';
 
 function App() {
@@ -33,11 +30,8 @@ function App() {
         <Route path="/orders" element={<ProtectedRoute><OrdersPage /></ProtectedRoute>} />
         <Route path="/menu-manager" element={<ProtectedRoute><MenuManagerPage /></ProtectedRoute>} />
         <Route path="/offers" element={<ProtectedRoute><OffersPage /></ProtectedRoute>} />
+        <Route path="/sponsored" element={<ProtectedRoute><SponsoredPage /></ProtectedRoute>} />
         <Route path="/qr-codes" element={<ProtectedRoute><QRCodesPage /></ProtectedRoute>} />
-        <Route path="/reservations" element={<ProtectedRoute><ReservationsPage /></ProtectedRoute>} />
-        <Route path="/tables" element={<ProtectedRoute><TablesPage /></ProtectedRoute>} />
-        <Route path="/kitchen" element={<ProtectedRoute><KitchenPage /></ProtectedRoute>} />
-        <Route path="/running-bill" element={<ProtectedRoute><RunningBillPage /></ProtectedRoute>} />
 
         {/* Default redirect */}
         <Route path="*" element={<NotFoundPage />} />
