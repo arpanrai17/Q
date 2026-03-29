@@ -1,11 +1,10 @@
-import React, { useEffect, useState, useMemo } from 'react';
-import { useParams, useLocation } from 'react-router-dom';
+import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
+import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import SearchBar from '../components/SearchBar';
 import CategoryTabs from '../components/CategoryTabs';
 import CategorySection from '../components/CategorySection';
 import CartBar from '../components/CartBar';
-import OrderModal from '../components/OrderModal';
 import MyOrdersModal from '../components/MyOrdersModal';
 import SpecialOffers from '../components/SpecialOffers';
 import CustomerOrderTracker from '../components/CustomerOrderTracker';
@@ -13,6 +12,7 @@ import ErrorDialog from '../components/ErrorDialog';
 
 export default function MenuPage() {
     const { restaurantId } = useParams();
+    const navigate = useNavigate();
     const [restaurant, setRestaurant] = useState(null);
     const [menuItems, setMenuItems] = useState([]);
     const [search, setSearch] = useState('');
@@ -22,20 +22,42 @@ export default function MenuPage() {
     const [vegOnly, setVegOnly] = useState(false);
     const location = useLocation();
     const tableParam = new URLSearchParams(location.search).get('table');
-    const [tableNumber, setTableNumber] = useState(tableParam || '');
+    const tableNumber = tableParam || '';
 
     // Error Dialog State
     const [errorDialog, setErrorDialog] = useState({ isOpen: false, title: '', message: '' });
-    const showError = (title, message) => setErrorDialog({ isOpen: true, title, message });
 
     // Sponsored / Featured dishes
     const [sponsoredItems, setSponsoredItems] = useState([]);
 
-    // Cart & Order State
-    const [cart, setCart] = useState({});
-    const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
-    const [isMyOrdersOpen, setIsMyOrdersOpen] = useState(false);
+    // Cart State — persisted in localStorage
+    const [cart, setCart] = useState(() => {
+        try {
+            const saved = localStorage.getItem(`cart_${restaurantId}`);
+            return saved ? JSON.parse(saved) : {};
+        } catch { return {}; }
+    });
+    const [isMyOrdersOpen, setIsMyOrdersOpen] = useState(() => {
+        // Auto-open My Orders if user navigated back from checkout
+        try {
+            const ids = JSON.parse(localStorage.getItem('my_orders') || '[]');
+            return ids.length > 0 && window.history.state?.idx > 0;
+        } catch { return false; }
+    });
+    const hasMyOrders = (() => {
+        try { return JSON.parse(localStorage.getItem('my_orders') || '[]').length > 0; } catch { return false; }
+    })();
+
     const [trackedOrderId, setTrackedOrderId] = useState(null);
+
+    // Genie animation state
+    const [flyingItems, setFlyingItems] = useState([]);
+    const cartIconRef = useRef(null);
+
+    // Persist cart to localStorage on every change
+    useEffect(() => {
+        localStorage.setItem(`cart_${restaurantId}`, JSON.stringify(cart));
+    }, [cart, restaurantId]);
 
     useEffect(() => {
         async function loadMenu() {
@@ -49,11 +71,9 @@ export default function MenuPage() {
                     .from('menu_items').select('*').eq('restaurant_id', restaurantId).order('category');
                 if (itemsErr) throw itemsErr;
 
-                // Only show in-stock items to customers
                 const availableItems = (items || []).filter(item => item.is_available !== false);
                 setMenuItems(availableItems);
 
-                // Load sponsored items
                 const { data: sponsored } = await supabase
                     .from('sponsored_items')
                     .select('*, menu_items(*)')
@@ -62,7 +82,6 @@ export default function MenuPage() {
                     .order('sort_order', { ascending: true });
 
                 if (sponsored) {
-                    // Filter: only show sponsored items that are in stock
                     const validSponsored = sponsored
                         .filter(s => s.menu_items && s.menu_items.is_available !== false)
                         .map(s => s.menu_items);
@@ -137,83 +156,54 @@ export default function MenuPage() {
     const cartTotal = useMemo(() => cartItems.reduce((sum, item) => sum + (item.price * item.quantity), 0), [cartItems]);
     const cartItemCount = useMemo(() => cartItems.reduce((sum, item) => sum + item.quantity, 0), [cartItems]);
 
-    const handleUpdateQuantity = (dishId, newQuantity) => {
+    // Genie fly animation
+    const triggerFlyAnimation = useCallback((event, dish) => {
+        const cartEl = cartIconRef.current;
+        if (!cartEl) return;
+
+        const cartRect = cartEl.getBoundingClientRect();
+        let startX, startY;
+
+        if (event?.currentTarget) {
+            const btn = event.currentTarget;
+            const btnRect = btn.getBoundingClientRect();
+            startX = btnRect.left + btnRect.width / 2;
+            startY = btnRect.top + btnRect.height / 2;
+        } else {
+            startX = window.innerWidth / 2;
+            startY = window.innerHeight / 2;
+        }
+
+        const endX = cartRect.left + cartRect.width / 2;
+        const endY = cartRect.top + cartRect.height / 2;
+
+        const id = Date.now() + Math.random();
+        setFlyingItems(prev => [...prev, {
+            id,
+            startX, startY, endX, endY,
+            name: dish?.name || '🍽️',
+            imageUrl: dish?.image_url,
+            isVeg: dish?.type === 'veg',
+        }]);
+
+        setTimeout(() => {
+            setFlyingItems(prev => prev.filter(item => item.id !== id));
+        }, 700);
+    }, []);
+
+    const handleUpdateQuantity = (dishId, newQuantity, event, dish) => {
+        const prevQty = cart[dishId] || 0;
         setCart(prev => {
             const updated = { ...prev };
             if (newQuantity <= 0) delete updated[dishId];
             else updated[dishId] = newQuantity;
             return updated;
         });
-    };
 
-    const handleConfirmOrder = async (customerDetails) => {
-        try {
-            // Check if restaurant is accepting orders
-            if (restaurant && restaurant.is_accepting_orders === false) {
-                showError('Orders Paused', 'This restaurant is currently not accepting orders. Please try again later.');
-                return null;
-            }
-
-            const finalTotal = cartTotal - (customerDetails.discount_amount || 0);
-
-            const payload = {
-                restaurant_id: restaurantId,
-                customer_name: customerDetails.name,
-                customer_phone: customerDetails.phone,
-                table_number: customerDetails.table,
-                total_amount: finalTotal,
-                applied_offer_id: customerDetails.applied_promo || null,
-                discount_amount: customerDetails.discount_amount || 0,
-                status: 'pending',
-                payment_status: customerDetails.payment_method === 'online' ? 'pending' : 'unpaid',
-                payment_method: customerDetails.payment_method || 'counter',
-                payment_id: null
-            };
-
-            const { data: initialData, error: initialErr } = await supabase
-                .from('orders').insert(payload).select().single();
-
-            let order;
-            if (initialErr) {
-                if (initialErr.code === 'PGRST204') {
-                    const fallbackPayload = {
-                        restaurant_id: restaurantId,
-                        customer_name: customerDetails.name,
-                        table_number: customerDetails.table,
-                        total_amount: finalTotal,
-                        status: 'pending'
-                    };
-                    const { data: fallbackData, error: fallbackErr } = await supabase
-                        .from('orders').insert(fallbackPayload).select().single();
-                    if (fallbackErr) throw fallbackErr;
-                    order = fallbackData;
-                } else {
-                    throw initialErr;
-                }
-            } else {
-                order = initialData;
-            }
-
-            const itemsToInsert = cartItems.map(item => ({
-                order_id: order.id,
-                menu_item_id: item.id,
-                name: item.name,
-                price: item.price,
-                quantity: item.quantity
-            }));
-            const { error: itemsErr } = await supabase.from('order_items').insert(itemsToInsert);
-            if (itemsErr) throw itemsErr;
-
-            const storedOrders = JSON.parse(localStorage.getItem('my_orders') || '[]');
-            localStorage.setItem('my_orders', JSON.stringify([order.id, ...storedOrders]));
-
-            setTrackedOrderId(order.id);
-            setCart({});
-            return { orderId: order.id };
-        } catch (err) {
-            console.error(err);
-            showError('Order Failed', "Failed to place order. Please try again or ask the counter.");
-            return null;
+        // Only animate on increment (adding)
+        if (newQuantity > prevQty && event) {
+            const dishData = dish || menuItems.find(item => item.id === dishId);
+            triggerFlyAnimation(event, dishData);
         }
     };
 
@@ -253,11 +243,33 @@ export default function MenuPage() {
         );
     }
 
-    // Not accepting orders banner
     const notAccepting = restaurant && restaurant.is_accepting_orders === false;
 
     return (
         <div className="min-h-screen bg-white flex flex-col relative w-full overflow-x-hidden">
+            {/* Flying items animation */}
+            {flyingItems.map(item => (
+                <div
+                    key={item.id}
+                    className="fixed z-[9999] pointer-events-none"
+                    style={{
+                        left: item.startX,
+                        top: item.startY,
+                        animation: 'genie-fly 0.6s cubic-bezier(0.2, 0.6, 0.35, 1) forwards',
+                        '--end-x': `${item.endX - item.startX}px`,
+                        '--end-y': `${item.endY - item.startY}px`,
+                    }}
+                >
+                    <div className="w-10 h-10 -ml-5 -mt-5 rounded-full bg-primary shadow-lg shadow-primary/40 flex items-center justify-center text-charcoal font-black text-xs border-2 border-white overflow-hidden">
+                        {item.imageUrl ? (
+                            <img src={item.imageUrl} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                            <span>+1</span>
+                        )}
+                    </div>
+                </div>
+            ))}
+
             {/* Not accepting banner */}
             {notAccepting && (
                 <div className="bg-red-500 text-white text-center py-2.5 px-4 text-sm font-bold">
@@ -313,8 +325,29 @@ export default function MenuPage() {
                             </button>
                         </nav>
                     </div>
-                    <div className="flex items-center gap-4">
-                        <button onClick={() => setIsOrderModalOpen(true)} className="relative p-2 bg-slate-50 rounded-full hover:bg-primary/20 transition-colors">
+                    <div className="flex items-center gap-2">
+                        {/* My Orders button in header */}
+                        {hasMyOrders && (
+                            <button
+                                onClick={() => setIsMyOrdersOpen(true)}
+                                className="relative flex items-center gap-1.5 px-3 py-2 bg-slate-50 rounded-full hover:bg-primary/10 transition-colors text-sm font-bold text-charcoal"
+                            >
+                                <span className="material-symbols-outlined text-base">receipt_long</span>
+                                <span className="hidden sm:inline">My Orders</span>
+                                <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+                            </button>
+                        )}
+                        <button
+                            ref={cartIconRef}
+                            onClick={() => {
+                                if (cartItemCount > 0) {
+                                    navigate(`/menu/${restaurantId}/cart${tableNumber ? `?table=${tableNumber}` : ''}`, {
+                                        state: { cart, menuItems, restaurant }
+                                    });
+                                }
+                            }}
+                            className="relative p-2 bg-slate-50 rounded-full hover:bg-primary/20 transition-colors"
+                        >
                             <span className="material-symbols-outlined text-charcoal">shopping_basket</span>
                             {cartItemCount > 0 && (
                                 <span className="absolute -top-1 -right-1 bg-primary text-charcoal text-[10px] font-bold w-5 h-5 flex items-center justify-center rounded-full border-2 border-white">
@@ -365,7 +398,7 @@ export default function MenuPage() {
                                         <div className="flex items-center justify-between mt-3">
                                             <span className="font-black text-charcoal">₹{Number(dish.price).toFixed(0)}</span>
                                             <button
-                                                onClick={() => handleUpdateQuantity(dish.id, (cart[dish.id] || 0) + 1)}
+                                                onClick={(e) => handleUpdateQuantity(dish.id, (cart[dish.id] || 0) + 1, e, dish)}
                                                 className="bg-primary text-charcoal px-4 py-1.5 rounded-lg text-xs font-black shadow-sm hover:bg-[#F0C900] active:scale-95 transition-all"
                                             >
                                                 {cart[dish.id] > 0 ? `${cart[dish.id]} Added` : '+ Add'}
@@ -390,18 +423,22 @@ export default function MenuPage() {
                 <div className="mt-12" />
             </main>
 
-            <CartBar itemCount={cartItemCount} total={cartTotal} tableNumber={tableNumber} onTableChange={setTableNumber} onCheckout={() => setIsOrderModalOpen(true)} />
-            <OrderModal isOpen={isOrderModalOpen} onClose={() => setIsOrderModalOpen(false)} cart={cartItems} total={cartTotal} tableNumber={tableNumber} onConfirm={handleConfirmOrder} />
+            <CartBar
+                itemCount={cartItemCount}
+                total={cartTotal}
+                tableNumber={tableNumber}
+                restaurantId={restaurantId}
+            />
             <MyOrdersModal isOpen={isMyOrdersOpen} onClose={() => setIsMyOrdersOpen(false)} />
             {trackedOrderId && (
                 <CustomerOrderTracker orderId={trackedOrderId} onClose={() => setTrackedOrderId(null)} />
             )}
 
-            <ErrorDialog 
-                isOpen={errorDialog.isOpen} 
-                title={errorDialog.title} 
-                message={errorDialog.message} 
-                onClose={() => setErrorDialog({ ...errorDialog, isOpen: false })} 
+            <ErrorDialog
+                isOpen={errorDialog.isOpen}
+                title={errorDialog.title}
+                message={errorDialog.message}
+                onClose={() => setErrorDialog({ ...errorDialog, isOpen: false })}
             />
         </div>
     );

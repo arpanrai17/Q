@@ -89,8 +89,8 @@ export default function LoginPage() {
                         } catch (_) { /* logo upload failed silently, continue */ }
                     }
 
-                    // 4. Create restaurant profile
-                    const { error: profileErr } = await supabase.from('restaurants').insert({
+                    // 4. Create restaurant profile (upsert to handle retries / orphaned signups)
+                    const restaurantPayload = {
                         owner_id: userId,
                         name: restaurantName.trim(),
                         phone: phone.trim(),
@@ -99,7 +99,28 @@ export default function LoginPage() {
                         logo_url: logoUrl,
                         currency: 'INR',
                         is_accepting_orders: true,
-                    });
+                    };
+
+                    // Check if a restaurant already exists for this owner
+                    const { data: existingRestaurant } = await supabase
+                        .from('restaurants')
+                        .select('id')
+                        .eq('owner_id', userId)
+                        .single();
+
+                    let profileErr;
+                    if (existingRestaurant) {
+                        // Update existing restaurant instead of inserting a duplicate
+                        ({ error: profileErr } = await supabase
+                            .from('restaurants')
+                            .update(restaurantPayload)
+                            .eq('id', existingRestaurant.id));
+                    } else {
+                        // Insert new restaurant
+                        ({ error: profileErr } = await supabase
+                            .from('restaurants')
+                            .insert(restaurantPayload));
+                    }
                     if (profileErr) throw profileErr;
 
                     navigate('/subscription', { replace: true });

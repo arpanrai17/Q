@@ -155,8 +155,18 @@ export default function QRCodesPage() {
 
                 <main className="p-6 lg:p-8">
                     {loading ? (
-                        <div className="flex items-center justify-center py-20">
-                            <div className="w-10 h-10 border-4 border-primary/20 border-t-primary rounded-full animate-spin" />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                            {[1, 2, 3, 4, 5, 6].map(i => (
+                                <div key={i} className="bg-white p-6 rounded-2xl border border-[#F4F2E6] animate-pulse flex flex-col items-center">
+                                    <div className="w-full flex justify-between items-center mb-4">
+                                        <div className="h-3 w-12 bg-slate-200 rounded" />
+                                        <div className="h-6 w-16 bg-slate-200 rounded-lg" />
+                                    </div>
+                                    <div className="w-[150px] h-[150px] bg-slate-100 rounded-xl mb-4" />
+                                    <div className="h-2 w-full bg-slate-100 rounded mb-4" />
+                                    <div className="h-10 w-full bg-slate-100 rounded-xl" />
+                                </div>
+                            ))}
                         </div>
                     ) : (
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 print:hidden">

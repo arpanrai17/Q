@@ -25,7 +25,7 @@ export default function CustomerOrderTracker({ orderId, onClose }) {
         const fetchOrder = async () => {
             const { data } = await supabase
                 .from('orders')
-                .select('id, status, total, customer_name, table_number, total_amount')
+                .select('id, status, total, customer_name, table_number')
                 .eq('id', orderId)
                 .single();
 
@@ -63,7 +63,7 @@ export default function CustomerOrderTracker({ orderId, onClose }) {
 
     const currentStep = order ? getStepIndex(order.status) : 0;
     const currentStepInfo = STATUS_STEPS[currentStep];
-    const total = order?.total ?? order?.total_amount ?? 0;
+    const total = order?.total ?? 0;
 
     return (
         <div className="fixed bottom-20 right-4 z-[99] w-[320px] bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden">

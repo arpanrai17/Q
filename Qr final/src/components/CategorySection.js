@@ -17,7 +17,7 @@ export default function CategorySection({ id, title, dishes, cart, onUpdateQuant
                         key={dish.id}
                         dish={dish}
                         quantity={cart[dish.id] || 0}
-                        onUpdateQuantity={(qty) => onUpdateQuantity(dish.id, qty)}
+                        onUpdateQuantity={(qty, event) => onUpdateQuantity(dish.id, qty, event, dish)}
                     />
                 ))}
             </div>

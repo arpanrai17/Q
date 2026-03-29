@@ -15,6 +15,22 @@ CREATE TABLE IF NOT EXISTS restaurants (
 ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS phone TEXT DEFAULT '';
 ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS address TEXT DEFAULT '';
 ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS logo_url TEXT DEFAULT '';
+ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS plan TEXT DEFAULT NULL;
+ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS whatsapp_receipts_enabled BOOLEAN DEFAULT false;
+ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS checkout_fields JSONB DEFAULT '{"name": true, "phone": true, "table": false}'::jsonb;
+
+-- Add instructions column to orders table
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS instructions TEXT DEFAULT NULL;
+
+-- Add is_featured column to menu_items for star dish feature
+ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS is_featured BOOLEAN DEFAULT false;
+
+-- Enable Realtime for orders table so live updates work in the Admin Dashboard
+BEGIN;
+  DROP PUBLICATION IF EXISTS supabase_realtime;
+  CREATE PUBLICATION supabase_realtime;
+COMMIT;
+ALTER PUBLICATION supabase_realtime ADD TABLE orders;
 
 -- 2. Menu Items Table
 CREATE TABLE IF NOT EXISTS menu_items (

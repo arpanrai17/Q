@@ -36,9 +36,42 @@ export default function OrdersPage() {
         return () => window.removeEventListener('afterprint', handleAfterPrint);
     }, []);
 
-    // 1. Fetch initial orders
+    // ─── Core fetch function (used by poll + initial load) ──────────────
+    const restaurantIdRef = useRef(null);
+
+    const fetchAllOrders = async (restId) => {
+        const id = restId || restaurantIdRef.current;
+        if (!id) return;
+        const { data: ordersData } = await supabase
+            .from('orders')
+            .select('*, order_items (*)')
+            .eq('restaurant_id', id)
+            .order('created_at', { ascending: false });
+
+        const validOrders = (ordersData || []).filter(o => o.order_items?.length > 0);
+
+        setOrders(prev => {
+            // Detect new orders for notification
+            const newOnes = validOrders.filter(o => !seenIdsRef.current.has(o.id));
+            if (newOnes.length > 0) {
+                newOnes.forEach(o => {
+                    seenIdsRef.current.add(o.id);
+                    playBeepRef.current?.();
+                    fireNotificationRef.current?.(o);
+                    setNewOrderIds(ids => {
+                        const next = new Set([...ids, o.id]);
+                        setTimeout(() => setNewOrderIds(s => { const n = new Set(s); n.delete(o.id); return n; }), 8000);
+                        return next;
+                    });
+                });
+            }
+            return validOrders;
+        });
+    };
+
+    // 1. Initial load — get restaurant, then fetch orders
     useEffect(() => {
-        async function fetchOrders() {
+        async function init() {
             try {
                 const { data: { user } } = await supabase.auth.getUser();
                 if (!user) return;
@@ -52,93 +85,48 @@ export default function OrdersPage() {
                 if (!rest) return;
                 setRestaurant(rest);
                 setRestaurantId(rest.id);
+                restaurantIdRef.current = rest.id;
 
-                const { data: ordersData, error } = await supabase
-                    .from('orders')
-                    .select('*, order_items (*)')
-                    .eq('restaurant_id', rest.id)
-                    .order('created_at', { ascending: false });
-
-                if (error) throw error;
-
-                // Filter ghost orders (0 total / no items)
-                const validOrders = (ordersData || []).filter(o => o.total > 0 && o.order_items?.length > 0);
-                setOrders(validOrders);
-                seenIdsRef.current = new Set(validOrders.map(o => o.id));
+                await fetchAllOrders(rest.id);
             } catch (err) {
-                // Error handled gracefully in finally
+                console.error('OrdersPage init error:', err);
             } finally {
                 setLoading(false);
             }
         }
-        fetchOrders();
+        init();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // 2. Real-time subscription
+    // 2. POLLING every 5 seconds — guaranteed live updates
+    useEffect(() => {
+        const interval = setInterval(() => {
+            fetchAllOrders();
+        }, 5000);
+        return () => clearInterval(interval);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    // 3. Refs for stable notification callbacks
     const playBeepRef = useRef(playBeep);
     const fireNotificationRef = useRef(fireNotification);
     useEffect(() => { playBeepRef.current = playBeep; }, [playBeep]);
     useEffect(() => { fireNotificationRef.current = fireNotification; }, [fireNotification]);
 
+    // 4. Realtime subscription as bonus (instant updates when DB pub is configured)
     useEffect(() => {
         if (!restaurantId) return;
-
-
-        const subscription = supabase
-            .channel('orders-page-realtime')
+        const channel = supabase
+            .channel(`orders-rt-${restaurantId}`)
             .on('postgres_changes',
                 { event: '*', schema: 'public', table: 'orders', filter: `restaurant_id=eq.${restaurantId}` },
-                (payload) => {
-                    if (payload.eventType === 'INSERT') {
-                        // FIX: 1-second delay to guarantee `order_items` have successfully finished inserting in Supabase
-                        setTimeout(async () => {
-                            const { data: newOrder } = await supabase
-                                .from('orders')
-                                .select('*, order_items(*)')
-                                .eq('id', payload.new.id)
-                                .single();
-
-                            if (newOrder && Number(newOrder.total) > 0 && newOrder.order_items?.length > 0) {
-                                const isNew = !seenIdsRef.current.has(newOrder.id);
-                                seenIdsRef.current.add(newOrder.id);
-                                setOrders(prev => {
-                                    if (prev.some(o => o.id === newOrder.id)) return prev;
-                                    return [newOrder, ...prev];
-                                });
-                                if (isNew) {
-                                    playBeepRef.current();
-                                    fireNotificationRef.current(newOrder); // "New Order Received!" toast equivalent
-                                    setNewOrderIds(prev => new Set([...prev, newOrder.id]));
-                                    setTimeout(() => {
-                                        setNewOrderIds(prev => {
-                                            const next = new Set(prev);
-                                            next.delete(newOrder.id);
-                                            return next;
-                                        });
-                                    }, 8000);
-                                }
-                            }
-                        }, 1000);
-                    } else if (payload.eventType === 'UPDATE') {
-                        setTimeout(async () => {
-                            const { data: updated } = await supabase
-                                .from('orders')
-                                .select('*, order_items(*)')
-                                .eq('id', payload.new.id)
-                                .single();
-                            if (updated) {
-                                setOrders(prev => prev.map(o => o.id === updated.id ? updated : o));
-                            }
-                        }, 500);
-                    } else if (payload.eventType === 'DELETE') {
-                        setOrders(prev => prev.filter(o => o.id !== payload.old.id));
-                    }
-                }
+                () => { fetchAllOrders(); } // Just re-fetch on any change
             )
             .subscribe();
-
-        return () => { supabase.removeChannel(subscription); };
+        return () => { supabase.removeChannel(channel); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [restaurantId]);
+
 
     // Update order status in DB and state
     const updateOrderStatus = async (orderId, newStatus) => {
@@ -164,6 +152,29 @@ export default function OrdersPage() {
         <MainLayout activeLink="Orders" title="Orders Dashboard">
                 <div className="flex flex-1 flex-col xl:flex-row overflow-hidden">
                     <main className="flex-1 p-6 h-full xl:overflow-hidden overflow-y-auto flex flex-col no-print">
+
+                        {/* Notification Permission Banner */}
+                        {typeof Notification !== 'undefined' && Notification.permission !== 'granted' && (
+                            <div className="mb-4 px-4 py-3 bg-yellow-50 border border-yellow-200 rounded-2xl flex items-center justify-between gap-3 shrink-0">
+                                <div className="flex items-center gap-2">
+                                    <span className="text-xl">🔔</span>
+                                    <div>
+                                        <p className="text-sm font-black text-yellow-800">Enable Notifications</p>
+                                        <p className="text-xs text-yellow-600">Allow notifications to get live order alerts with sound</p>
+                                    </div>
+                                </div>
+                                <button
+                                    onClick={() => Notification.requestPermission().then(p => {
+                                        if (p === 'granted') {
+                                            new Notification('🔔 Notifications Enabled!', { body: 'You will now get live order alerts.' });
+                                        }
+                                    })}
+                                    className="flex-shrink-0 bg-yellow-400 hover:bg-yellow-500 text-yellow-900 font-black text-xs px-4 py-2 rounded-xl transition-colors"
+                                >
+                                    Enable Now
+                                </button>
+                            </div>
+                        )}
 
                         {/* Header */}
                         <div className="flex justify-between items-end mb-6 shrink-0">
@@ -280,7 +291,7 @@ export default function OrdersPage() {
                                                             </div>
 
                                                             {/* Items */}
-                                                            <div className="space-y-1.5 mb-4">
+                                                            <div className="space-y-1.5 mb-3">
                                                                 {order.order_items?.map((item, i) => (
                                                                     <div key={i} className="flex gap-2 text-sm border-b border-slate-50 pb-2 last:border-0 last:pb-0">
                                                                         <span className="font-bold text-slate-400 min-w-[20px]">{item.quantity}x</span>
@@ -289,6 +300,17 @@ export default function OrdersPage() {
                                                                     </div>
                                                                 ))}
                                                             </div>
+
+                                                            {/* Customer Instructions Warning */}
+                                                            {order.instructions && (
+                                                                <div className="bg-red-50 border border-red-200 rounded-xl p-3 mb-3 flex items-start gap-2">
+                                                                    <span className="text-red-500 text-sm mt-0.5">⚠️</span>
+                                                                    <div>
+                                                                        <span className="text-xs font-black text-red-600 uppercase tracking-wider block mb-0.5">Special Instructions</span>
+                                                                        <p className="text-sm text-red-700 font-medium">{order.instructions}</p>
+                                                                    </div>
+                                                                </div>
+                                                            )}
 
                                                             {/* Actions */}
                                                             <div className="flex gap-2">

@@ -56,6 +56,38 @@
   animation: flash-new 1.2s ease-out 3;
 }
 
+/* Genie fly-to-cart animation */
+@keyframes genie-fly {
+  0% {
+    transform: translate(0, 0) scale(1);
+    opacity: 1;
+  }
+  30% {
+    transform: translate(calc(var(--end-x) * 0.3), calc(var(--end-y) * 0.1 - 40px)) scale(0.8);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--end-x), var(--end-y)) scale(0.2);
+    opacity: 0;
+  }
+}
+
+/* Slide-up animation for cart bar */
+@keyframes slide-up {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-slide-up {
+  animation: slide-up 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 
 @layer components {
   .btn-primary {

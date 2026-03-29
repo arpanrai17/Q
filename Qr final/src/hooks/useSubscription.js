@@ -32,7 +32,7 @@ export const PLAN_LIMITS = {
 };
 
 export function useSubscription(restaurantId) {
-    const [plan, setPlan] = useState('starter'); // Default to starter locally
+    const [plan, setPlan] = useState(null); // null = no plan selected yet
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {

@@ -4,7 +4,7 @@ import MainLayout from '../components/MainLayout';
 import { supabase } from '../supabaseClient';
 import Shimmer from '../components/Shimmer';
 import ConfirmDialog from '../components/ConfirmDialog';
-import { FiPlus, FiEdit2, FiTrash2 } from 'react-icons/fi';
+import { FiPlus, FiEdit2, FiTrash2, FiStar } from 'react-icons/fi';
 import { useSubscription } from '../hooks/useSubscription';
 import ErrorDialog from '../components/ErrorDialog';
 
@@ -17,7 +17,8 @@ export default function MenuManagerPage() {
     const [restaurantId, setRestaurantId] = useState(null);
     const [errorDialog, setErrorDialog] = useState({ isOpen: false, title: '', message: '' });
 
-    const { canAddItem, limits } = useSubscription(restaurantId);
+    const { canAddItem, limits, plan } = useSubscription(restaurantId);
+    const canUseFeatured = plan === 'growth' || plan === 'pro';
 
     useEffect(() => {
         async function loadItems() {
@@ -58,8 +59,25 @@ export default function MenuManagerPage() {
         setMenuItems(prev => prev.map(i => i.id === item.id ? { ...i, is_available: newVal } : i));
         const { error } = await supabase.from('menu_items').update({ is_available: newVal }).eq('id', item.id);
         if (error) {
-            // Revert on failure
             setMenuItems(prev => prev.map(i => i.id === item.id ? { ...i, is_available: !newVal } : i));
+        }
+    }
+
+    // Toggle featured/star dish (premium only)
+    async function toggleFeatured(item) {
+        if (!canUseFeatured) {
+            setErrorDialog({
+                isOpen: true,
+                title: 'Premium Feature',
+                message: 'Marking star dishes is available on the Premium plan. Upgrade to showcase your best dishes on the QR menu banner.'
+            });
+            return;
+        }
+        const newVal = !item.is_featured;
+        setMenuItems(prev => prev.map(i => i.id === item.id ? { ...i, is_featured: newVal } : i));
+        const { error } = await supabase.from('menu_items').update({ is_featured: newVal }).eq('id', item.id);
+        if (error) {
+            setMenuItems(prev => prev.map(i => i.id === item.id ? { ...i, is_featured: !newVal } : i));
         }
     }
 
@@ -176,6 +194,15 @@ export default function MenuManagerPage() {
                                                     </div>
                                                     <span className="text-primary font-bold text-sm whitespace-nowrap">₹{Number(item.price).toFixed(0)}</span>
                                                     
+                                                    {/* Star / Featured Toggle */}
+                                                    <button
+                                                        onClick={() => toggleFeatured(item)}
+                                                        className={`p-2 rounded-lg transition-colors ${item.is_featured ? 'text-yellow-500 bg-yellow-50 hover:bg-yellow-100' : 'text-slate-300 hover:text-yellow-400 hover:bg-yellow-50'} ${!canUseFeatured ? 'opacity-50' : ''}`}
+                                                        title={canUseFeatured ? (item.is_featured ? 'Remove from Banner' : 'Mark as Star Dish (shows on banner)') : 'Upgrade to Premium to use Star Dishes'}
+                                                    >
+                                                        <FiStar className={`w-4 h-4 ${item.is_featured ? 'fill-yellow-400' : ''}`} />
+                                                    </button>
+
                                                     {/* Stock Toggle */}
                                                     <button
                                                         onClick={() => toggleStock(item)}

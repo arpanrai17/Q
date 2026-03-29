@@ -48,19 +48,19 @@ export default function DishCard({ dish, quantity = 0, onUpdateQuantity }) {
                 <div className="hidden md:flex mt-4 items-center justify-end">
                     <div className="flex items-center">
                         {quantity === 0 ? (
-                            <button onClick={() => onUpdateQuantity && onUpdateQuantity(1)}
+                            <button onClick={(e) => onUpdateQuantity && onUpdateQuantity(1, e)}
                                 className="bg-primary text-charcoal px-6 py-2.5 rounded-xl text-xs font-black shadow-lg shadow-primary/20 hover:bg-[#F0C900] hover:scale-105 active:scale-95 transition-all flex items-center gap-1.5">
                                 <span className="material-symbols-outlined text-sm">add</span> Add
                             </button>
                         ) : (
                             <div className="flex items-center bg-[#F4F2E6] rounded-xl px-1 py-1 border border-primary/20 shadow-sm">
-                                <button onClick={() => onUpdateQuantity && onUpdateQuantity(quantity - 1)}
+                                <button onClick={(e) => onUpdateQuantity && onUpdateQuantity(quantity - 1, e)}
                                     className="w-8 h-8 flex items-center justify-center rounded-lg bg-white text-charcoal hover:bg-white/80 transition-colors shadow-sm">
                                     <span className="material-symbols-outlined text-sm">remove</span>
                                 </button>
                                 <motion.span key={quantity} initial={{ y: -5, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
                                     className="w-8 text-center text-sm font-black text-charcoal">{quantity}</motion.span>
-                                <button onClick={() => onUpdateQuantity && onUpdateQuantity(quantity + 1)}
+                                <button onClick={(e) => onUpdateQuantity && onUpdateQuantity(quantity + 1, e)}
                                     className="w-8 h-8 flex items-center justify-center rounded-lg bg-primary text-charcoal shadow-sm active:scale-95 transition-transform">
                                     <span className="material-symbols-outlined text-sm">add</span>
                                 </button>
@@ -97,19 +97,19 @@ export default function DishCard({ dish, quantity = 0, onUpdateQuantity }) {
                 {/* Mobile Action Button (Overlapping Image) */}
                 <div className={`md:hidden flex items-center justify-center ${hasImage ? '-mt-4' : 'mt-2'} relative z-10`}>
                     {quantity === 0 ? (
-                        <button onClick={() => onUpdateQuantity && onUpdateQuantity(1)}
+                        <button onClick={(e) => onUpdateQuantity && onUpdateQuantity(1, e)}
                             className="bg-white text-green-700 border border-slate-200 px-6 py-2 rounded-xl text-xs font-black shadow-md hover:bg-slate-50 transition-all uppercase tracking-wider">
                             Add
                         </button>
                     ) : (
                         <div className="flex items-center bg-white rounded-xl px-1 py-1 border border-green-600 shadow-md">
-                            <button onClick={() => onUpdateQuantity && onUpdateQuantity(quantity - 1)}
+                            <button onClick={(e) => onUpdateQuantity && onUpdateQuantity(quantity - 1, e)}
                                 className="w-7 h-7 flex items-center justify-center rounded-lg bg-white text-green-700 transition-colors">
                                 <span className="material-symbols-outlined text-sm font-bold">remove</span>
                             </button>
                             <motion.span key={quantity} initial={{ scale: 0.8 }} animate={{ scale: 1 }}
                                 className="w-7 text-center text-sm font-black text-green-700">{quantity}</motion.span>
-                            <button onClick={() => onUpdateQuantity && onUpdateQuantity(quantity + 1)}
+                            <button onClick={(e) => onUpdateQuantity && onUpdateQuantity(quantity + 1, e)}
                                 className="w-7 h-7 flex items-center justify-center rounded-lg bg-white text-green-700 transition-transform">
                                 <span className="material-symbols-outlined text-sm font-bold">add</span>
                             </button>

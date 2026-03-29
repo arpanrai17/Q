@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import ErrorDialog from '../components/ErrorDialog';
+import MainLayout from '../components/MainLayout';
 
 const PLANS = [
     {
@@ -80,17 +81,26 @@ export default function SubscriptionPage() {
     }, []);
 
     const currentTier = currentPlan ? { starter: 1, growth: 2, pro: 3 }[currentPlan] : 0;
+    const [showPayment, setShowPayment] = useState(false);
+    const [selectedPlanDetails, setSelectedPlanDetails] = useState(null);
 
-    const handleSelectPlan = async (planId) => {
-        setLoadingId(planId);
+    const handleSelectPlan = (planId) => {
+        const plan = PLANS.find(p => p.id === planId);
+        setSelectedPlanDetails(plan);
+        setShowPayment(true);
+    };
+
+    const handleConfirmPayment = async () => {
+        setLoadingId(selectedPlanDetails.id);
+        setShowPayment(false);
         try {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) throw new Error("You must be logged in to select a plan.");
 
-            // Directly update the restaurant's plan bypassing payment gateway
+            // Update the restaurant's plan after 'successful' mock payment
             const { error: updateErr } = await supabase
                 .from('restaurants')
-                .update({ plan: planId })
+                .update({ plan: selectedPlanDetails.id })
                 .eq('owner_id', user.id);
 
             if (updateErr) throw updateErr;
@@ -107,11 +117,12 @@ export default function SubscriptionPage() {
             });
         } finally {
             setLoadingId(null);
+            setSelectedPlanDetails(null);
         }
     };
 
     return (
-        <div className="min-h-screen bg-slate-50 py-12 px-4 sm:px-6 lg:px-8 font-sans">
+        <MainLayout activeLink="My Plan" title="My Plan">
             <div className="max-w-7xl mx-auto">
                 <div className="text-center max-w-2xl mx-auto mb-16">
                     <h1 className="text-4xl font-black text-charcoal tracking-tight sm:text-5xl mb-4">
@@ -199,12 +210,57 @@ export default function SubscriptionPage() {
                 </div>
             </div>
 
+            {/* Mock Payment Dialog */}
+            {showPayment && selectedPlanDetails && (
+                <div className="fixed inset-0 z-[200] overflow-y-auto">
+                    <div className="fixed inset-0 bg-charcoal/60 backdrop-blur-sm transition-opacity" onClick={() => setShowPayment(false)} />
+                    <div className="flex min-h-full items-center justify-center p-4 text-center">
+                        <div className="relative w-full max-w-sm overflow-hidden rounded-3xl bg-white p-6 text-left align-middle shadow-xl transition-all">
+                            <div className="flex items-center justify-between mb-6">
+                                <h3 className="text-xl font-black text-charcoal flex items-center gap-2">
+                                    <span className="material-symbols-outlined text-green-500">lock</span>
+                                    Secure Checkout
+                                </h3>
+                                <button onClick={() => setShowPayment(false)} className="text-slate-400 hover:text-charcoal transition-colors">✕</button>
+                            </div>
+                            
+                            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 mb-6">
+                                <div className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-1">Plan Selected</div>
+                                <div className="text-lg font-black text-charcoal">{selectedPlanDetails.name} Plan</div>
+                                <div className="text-3xl font-black text-primary mt-2 flex items-end gap-1">
+                                    ₹{selectedPlanDetails.price} <span className="text-sm text-slate-500 font-medium mb-1">/ month</span>
+                                </div>
+                            </div>
+
+                            <p className="text-sm text-slate-500 mb-6 text-center font-medium">
+                                This is a demo platform. Click below to simulate a successful payment.
+                            </p>
+
+                            <button
+                                onClick={handleConfirmPayment}
+                                disabled={loadingId === selectedPlanDetails.id}
+                                className="w-full btn-primary py-4 text-base shadow-lg shadow-primary/20 flex justify-center items-center gap-2"
+                            >
+                                {loadingId === selectedPlanDetails.id ? (
+                                    <div className="w-5 h-5 border-2 border-charcoal/20 border-t-charcoal rounded-full animate-spin" />
+                                ) : (
+                                    <>
+                                        <span className="material-symbols-outlined">payments</span>
+                                        Pay ₹{selectedPlanDetails.price} Now
+                                    </>
+                                )}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             <ErrorDialog
                 isOpen={errorDialog.isOpen}
                 title={errorDialog.title}
                 message={errorDialog.message}
                 onClose={() => setErrorDialog({ ...errorDialog, isOpen: false })}
             />
-        </div>
+        </MainLayout>
     );
 }

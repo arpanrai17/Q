@@ -1,6 +1,8 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import MenuPage from './pages/MenuPage';
+import CartPage from './pages/CartPage';
+import CheckoutPage from './pages/CheckoutPage';
 import LoginPage from './pages/LoginPage';
 import DishForm from './pages/DishForm';
 import AnalyticsPage from './pages/AnalyticsPage';
@@ -20,6 +22,8 @@ function App() {
       <Routes>
         {/* Public – Customer Facing Menu */}
         <Route path="/menu/:restaurantId" element={<MenuPage />} />
+        <Route path="/menu/:restaurantId/cart" element={<CartPage />} />
+        <Route path="/menu/:restaurantId/checkout" element={<CheckoutPage />} />
 
         {/* Admin */}
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
